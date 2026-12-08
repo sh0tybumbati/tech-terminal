@@ -22,7 +22,8 @@ departure-board sign: two platforms, each cycling through one brand at a time.
 - `index.html` – the demo build (the page plus seeded sample data), served by Pages
 - `src/index.template.html` – the same page without seed data (`/*DEMO_SEED*/` marks where it goes)
 - `backend/schema.sql` – Supabase/Postgres schema with row-level security (tested on Postgres 16)
-- `backend/HANDOFF.md` – steps to move to a real backend (accounts, private chat, photo storage)
+- `backend/HANDOFF.md` – backend-specific notes; the full handoff is `HANDOFF.md` at the repo root
+- `tools/`, `tests/` – demo build script + sample data, and a Playwright smoke test
 
 ## Status / not built yet
 Real accounts, private in-app chat, payments/escrow, offers, IMEI/blacklist checks, push/email alerts.
