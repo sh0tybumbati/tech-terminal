@@ -12,18 +12,27 @@ departure-board sign: two platforms, each cycling through one brand at a time.
 - Favourites, saved searches with in-page alerts, seller reviews and ratings
 - Report listing, moderator hide, buyer checklist, safety / terms / privacy pages, delete-my-data
 
-## Two ways it runs
-| | Data | Sign-in |
-|---|---|---|
-| **This demo (GitHub Pages)** | Seeded sample listings; anything you add stays in *your* browser | None – local only |
-| **Claude-hosted page** | Shared database, listings locked to their seller | Claude account |
+## Develop
+```bash
+npm install
+npm run dev          # http://localhost:5173/tech-terminal/
+npm run build        # typecheck (tsc) + bundle (vite)
+npm test             # unit tests (vitest)
+npm run lint         # oxlint
+npm run test:e2e     # build, then drive the site in Chromium (npx playwright install chromium first)
+```
+Pushes to `main` run lint, tests, build and the browser test in GitHub Actions, then deploy to Pages.
 
-## Repo layout
-- `index.html` – the demo build (the page plus seeded sample data), served by Pages
-- `src/index.template.html` – the same page without seed data (`/*DEMO_SEED*/` marks where it goes)
+## Layout
+- `index.html`, `src/styles.css` – page shell and styles
+- `src/main.ts` – wiring; `src/board.ts` – the split-flap board, brand chips and cycle timer
+- `src/views/` – listing detail, post/edit, profile, filters, saved items, reports, info pages
+- `src/state.ts`, `src/filter.ts`, `src/catalog.ts` – shared state, pure filter logic, phone catalogue
+- `src/backend/` – the data layer behind the `Backend` interface in `src/types.ts` (today: browser `localStorage`)
+- `src/data/demo_data.json` – 38 sample listings, 8 sellers and reviews for the demo
 - `supabase/` – Supabase config and migrations (schema, row-level security, storage bucket, RLS fixes)
-- `backend/HANDOFF.md` – backend-specific notes; the full handoff is `HANDOFF.md` at the repo root
-- `tools/`, `tests/` – demo build script + sample data, a Playwright smoke test, and `tests/rls.sql` (RLS checks run against Supabase)
+- `tests/` – unit tests, the browser smoke test, and `rls.sql` (RLS checks run against Supabase)
+- `legacy/` – the old single-file page (also what the Claude-hosted copy was published from); unmaintained
 
 ## Status / not built yet
 Real accounts, private in-app chat, payments/escrow, offers, IMEI/blacklist checks, push/email alerts.

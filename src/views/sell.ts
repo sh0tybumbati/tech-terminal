@@ -1,0 +1,147 @@
+import { BRANDS, CAT, CONDS, STORAGES } from '../catalog';
+import type { Listing } from '../types';
+import { state, gate, photoCache, myProfile } from '../state';
+import { el, newId, num, toast } from '../util';
+import { backend } from '../backend';
+import { closeModal, show } from '../modal';
+import { guardProfile } from '../chrome';
+
+/** Downscale a photo to ~640px JPEG (≤ ~90 KB where possible) so it stays small. */
+function shrink(file: File): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const M = 640, s = Math.min(1, M / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
+        let q = 0.74, d = c.toDataURL('image/jpeg', q);
+        while (d.length > 90000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+        res(d);
+      };
+      im.onerror = rej;
+      im.src = r.result as string;
+    };
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+export function openSell(existing?: Listing) {
+  const edit = !!existing, me = myProfile();
+  if (!me) { guardProfile(() => openSell(existing)); return; }
+  const field = (label: string, node: Node) => el('div', {}, el('label', {}, label), node);
+  const f = {
+    brand: el('select', {}, BRANDS.map((b) => el('option', { value: b }, b))),
+    model: el('select', {}),
+    other: el('input', { placeholder: 'e.g. Nothing Phone (2)', style: 'display:none;margin-top:6px', maxlength: 40 }),
+    year: el('input', { type: 'number', min: 2010, max: 2027, value: 2025 }),
+    storage: el('select', {}),
+    cond: el('select', {}, Object.entries(CONDS).map(([k, v]) => el('option', { value: k }, v))),
+    battery: el('input', { type: 'number', min: 1, max: 100, placeholder: 'e.g. 91' }),
+    color: el('input', { placeholder: 'e.g. Natural Titanium', maxlength: 30 }),
+    price: el('input', { type: 'number', min: 500, step: 100, placeholder: 'e.g. 32000' }),
+    city: el('input', { placeholder: 'Where you can meet', maxlength: 40, value: me.city || '' }),
+    contact: el('input', { placeholder: 'Viber / Messenger / phone – shown when a buyer taps “Show contact”', maxlength: 80, value: me.contact || '' }),
+    notes: el('textarea', { rows: 3, maxlength: 500, placeholder: "Scratches, repairs, what's included…" }),
+    tested: el('input', { type: 'checkbox' }),
+    unlocked: el('input', { type: 'checkbox' }),
+    box: el('input', { type: 'checkbox' }),
+  };
+  const err = el('div', { class: 'err' }), prev = el('div', { class: 'preview' });
+  let imgs: string[] = [], imgsChanged = false;
+  const thumbs = el('div', { class: 'thumbs' }), file = el('input', { type: 'file', accept: 'image/*', multiple: 'true', style: 'display:none' });
+  const paintThumbs = () => {
+    thumbs.textContent = '';
+    imgs.forEach((s, i) => thumbs.append(el('div', { class: 'thumb' }, el('img', { src: s, alt: '' }), el('button', { 'aria-label': 'Remove photo', onclick: () => { imgs.splice(i, 1); imgsChanged = true; paintThumbs(); } }, '×'))));
+  };
+  file.onchange = async () => {
+    for (const fl of Array.from(file.files ?? [])) {
+      if (imgs.length >= 3) { toast('Up to 3 photos per listing.'); break; }
+      try { imgs.push(await shrink(fl)); imgsChanged = true; } catch { toast('Couldn’t read that image.'); }
+    }
+    file.value = '';
+    paintThumbs();
+  };
+  const drop = el('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => file.click(), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') file.click(); } }, '📷  Add up to 3 photos', el('div', { style: 'font-size:12px' }, 'Front, back and the battery-health screen sell fastest'));
+
+  function fillModels() {
+    const list = CAT[f.brand.value];
+    f.model.textContent = '';
+    list.forEach((x, i) => f.model.append(el('option', { value: i }, x.n + ' (' + x.y + ')')));
+    f.model.append(el('option', { value: 'other' }, 'Other / not listed…'));
+    fillStorage();
+  }
+  function fillStorage() {
+    const b = f.brand.value, v = f.model.value, isOther = v === 'other' || b === 'Other';
+    f.other.style.display = isOther ? '' : 'none';
+    f.model.style.display = b === 'Other' ? 'none' : '';
+    let opts = STORAGES;
+    if (!isOther) { const x = CAT[b][+v]; opts = x.s; f.year.value = String(x.y); }
+    const cur = f.storage.value;
+    f.storage.textContent = '';
+    opts.forEach((o) => f.storage.append(el('option', { value: o }, o)));
+    if (opts.includes(cur)) f.storage.value = cur;
+    updatePrev();
+  }
+  const modelName = () => { const b = f.brand.value, v = f.model.value; return v === 'other' || b === 'Other' ? f.other.value.trim() : CAT[b][+v].n; };
+  function updatePrev() {
+    const p = Math.round(+f.price.value);
+    prev.textContent = '';
+    prev.append(el('small', {}, 'PREVIEW ON THE BOARD'), [f.year.value, (modelName() || 'MODEL').toUpperCase(), f.storage.value.replace(/\s/g, ''), p ? num(p) : '0'].join('  '));
+  }
+  f.brand.onchange = fillModels;
+  f.model.onchange = fillStorage;
+  [f.other, f.year, f.price, f.storage].forEach((x) => x.addEventListener('input', updatePrev));
+  if (gate.pins[0] && !edit) f.brand.value = gate.pins[0];
+  fillModels();
+  if (existing) {
+    f.brand.value = existing.brand;
+    fillModels();
+    const idx = CAT[existing.brand].findIndex((x) => x.n === existing.model);
+    if (existing.brand !== 'Other') f.model.value = idx >= 0 ? String(idx) : 'other';
+    fillStorage();
+    if (existing.brand === 'Other' || idx < 0) f.other.value = existing.model;
+    f.other.style.display = existing.brand === 'Other' || idx < 0 ? '' : 'none';
+    f.year.value = String(existing.year); f.storage.value = existing.storage; f.cond.value = existing.condition; f.battery.value = existing.battery ? String(existing.battery) : ''; f.color.value = existing.color || '';
+    f.price.value = String(existing.price); f.city.value = existing.city || me.city || ''; f.contact.value = existing.contact || ''; f.notes.value = existing.notes || '';
+    f.tested.checked = !!existing.tested; f.unlocked.checked = !!existing.unlocked; f.box.checked = !!existing.box;
+    if ((existing.np ?? 0) > 0) backend.getPhotos(existing.id).then((a) => { if (!imgsChanged) { imgs = a.slice(); paintThumbs(); } }).catch(() => {});
+    updatePrev();
+  }
+  const submit = el('button', {
+    class: 'btn',
+    onclick: async () => {
+      const b = f.brand.value, model = modelName(), price = Math.round(+f.price.value), year = Math.round(+f.year.value), battery = f.battery.value ? Math.round(+f.battery.value) : null, contact = f.contact.value.trim();
+      if (!model) { err.textContent = 'Enter the model name.'; return; }
+      if (!(price >= 500 && price <= 1000000)) { err.textContent = 'Enter a price in PHP (500 – 1,000,000).'; return; }
+      if (!(year >= 2010 && year <= 2027)) { err.textContent = 'Enter a valid release year.'; return; }
+      if (battery !== null && !(battery >= 1 && battery <= 100)) { err.textContent = 'Battery health must be 1–100%.'; return; }
+      if (!contact) { err.textContent = 'Add a way for buyers to reach you.'; return; }
+      const base: Partial<Listing> = existing ?? { id: newId('l'), status: 'active', createdAt: Date.now(), sellerId: state.myId };
+      const l = {
+        ...base, brand: b, model: model.slice(0, 40), year, storage: f.storage.value, price, condition: f.cond.value, battery, color: f.color.value.trim().slice(0, 30), notes: f.notes.value.trim().slice(0, 500),
+        seller: me.name, city: f.city.value.trim().slice(0, 40), contact: contact.slice(0, 80), tested: f.tested.checked, unlocked: f.unlocked.checked, box: f.box.checked, np: imgs.length, updatedAt: Date.now(),
+      } as Listing;
+      if (existing && price < existing.price) { l.prevPrice = existing.price; l.droppedAt = Date.now(); }
+      else if (existing && price > existing.price) { delete l.prevPrice; delete l.droppedAt; }
+      submit.disabled = true;
+      try {
+        if (!existing || imgsChanged) { await backend.setPhotos(l.id, imgs); photoCache[l.id] = imgs.slice(); }
+        await backend.save(l);
+        closeModal();
+        toast(existing ? 'Listing updated' : 'Posted! Watch it land on the board.');
+      } catch { submit.disabled = false; err.textContent = 'Could not save – please try again.'; }
+    },
+  }, edit ? 'Save changes' : 'Post to the board');
+  show([el('h2', {}, edit ? 'Edit listing' : 'Post a phone'), el('p', { class: 'sub' }, edit ? 'Lower the price and it gets a “Price drop” badge.' : 'Takes about a minute. You can edit or remove it any time.'),
+    el('div', { class: 'grid2' }, field('Brand', f.brand), field('Model', el('div', {}, f.model, f.other))),
+    el('div', { class: 'grid2' }, field('Release year', f.year), field('Storage', f.storage)),
+    el('div', { class: 'grid2' }, field('Condition', f.cond), field('Battery health % (optional)', f.battery)),
+    el('div', { class: 'grid2' }, field('Colour', f.color), field('Price (PHP)', f.price)), prev,
+    el('label', {}, 'Photos'), drop, file, thumbs,
+    el('label', {}, 'Checks'), el('label', { class: 'chk' }, f.tested, 'Fully tested – all functions work'), el('label', { class: 'chk' }, f.unlocked, 'Network / carrier unlocked'), el('label', { class: 'chk' }, f.box, 'Includes box & accessories'),
+    field('Notes', f.notes), el('div', { class: 'grid2' }, field('Meet-up area', f.city), field('Contact', f.contact)),
+    err, el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: closeModal }, 'Cancel'), submit)]);
+}

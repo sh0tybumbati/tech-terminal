@@ -1,17 +1,22 @@
-// Browser smoke test for the static demo. Needs Playwright:  npm i -D playwright && npx playwright install chromium
-// Run:  node tests/smoke.js        (uses ./index.html via file://)
-const { chromium } = require('playwright');
-const path = require('path');
-const assert = require('assert');
-(async () => {
-  const b = await chromium.launch();
+// Browser smoke test: serves the built site (dist/) with `vite preview` and drives it with Playwright.
+//   npm run test:e2e        (builds first)
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import assert from 'node:assert';
+
+const server = await preview({ preview: { port: 4173, strictPort: true, open: false } });
+const url = server.resolvedUrls.local[0];
+const b = await chromium.launch();
+try {
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = [];
-  p.on('pageerror', e => errs.push(e.message));
-  await p.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errs.push(m.text()); });
+  await p.goto(url);
   await p.waitForTimeout(2500);
   assert(!(await p.evaluate(() => document.getElementById('back').classList.contains('show'))), 'no popup on load');
   assert.match(await p.textContent('#status'), /Static demo/);
+  assert((await p.locator('.r:not(.empty)').count()) >= 6, 'board shows rows');
   // sign up is required before posting, and needs the terms box
   await p.click('#sellBtn');
   await p.fill('input[placeholder="Shown on your listings"]', 'Test');
@@ -21,7 +26,7 @@ const assert = require('assert');
   assert.match(await p.textContent('.err'), /accept the Terms/);
   await p.check('.modal input[type=checkbox]');
   await p.click('text=Create profile');
-  await p.waitForTimeout(900);                         // post form opens after sign-up
+  await p.waitForTimeout(900); // post form opens after sign-up
   await p.selectOption('.modal select >> nth=0', 'Apple');
   await p.fill('input[placeholder="e.g. 32000"]', '45000');
   await p.click('text=Post to the board');
@@ -29,12 +34,26 @@ const assert = require('assert');
   // search finds it, filters and saved searches work
   await p.fill('#q', 'iphone 17 pro max');
   await p.waitForTimeout(800);
-  assert(await p.locator('.r:not(.empty)').count() >= 1, 'search shows rows');
+  assert((await p.locator('.r:not(.empty)').count()) >= 1, 'search shows rows');
   await p.click('text=☆ Save this search');
   await p.click('#favBtn');
   assert((await p.textContent('.modal')).includes('iphone 17 pro max'), 'saved search listed');
   await p.keyboard.press('Escape');
+  // a listing opens, and the profile survives a reload (localStorage)
+  await p.fill('#q', '');
+  await p.waitForTimeout(600);
+  await p.locator('.r:not(.empty)').first().click();
+  assert.match(await p.textContent('.modal h2'), /iPhone|Galaxy|Pixel|Xiaomi|Redmi|POCO|Find|Reno|vivo|X200|V\d|realme|GT|Nothing/i);
+  await p.keyboard.press('Escape');
+  await p.reload();
+  await p.waitForTimeout(1200);
+  assert.match(await p.textContent('#me'), /Test/, 'profile persisted');
   assert.deepStrictEqual(errs, [], 'no page errors');
   console.log('smoke test passed');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
   await b.close();
-})().catch(e => { console.error(e); process.exit(1); });
+  await server.close();
+}

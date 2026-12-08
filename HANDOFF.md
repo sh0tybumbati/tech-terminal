@@ -4,35 +4,41 @@ Written for a local Claude Code session (or a person) picking this up. Everythin
 verified in a cloud session; the checklist says exactly what was **not** done and why.
 
 ## 1. What this is
-A peer-to-peer used-phone marketplace. One self-contained HTML file (no build step for the app itself).
-New listings appear on a split-flap departure-board sign: two platforms, each cycling through one brand
-at a time, paging through all of a brand's posts before moving on.
+A peer-to-peer used-phone marketplace. New listings appear on a split-flap departure-board sign: two
+platforms, each cycling through one brand at a time, paging through all of a brand's posts before moving on.
 
-Two deployments of the same page:
+It is now a **Vite + TypeScript** app (it started as one HTML file). Today it runs as the static demo:
+https://sh0tybumbati.github.io/tech-terminal/ with seeded sample data and `localStorage` only, no sign-in.
+The next step is a Supabase data layer behind the same `Backend` interface (§4).
 
-| | Where | Data | Sign-in |
-|---|---|---|---|
-| **Claude-hosted** | https://claude.ai/artifact/74FsucXWHV31c2cPdfCX77 (public) | Shared Claude `db`, rules in §6 | Claude account |
-| **Static demo** | this repo → GitHub Pages | Seeded sample data, `localStorage` only | none |
-
-The page decides at runtime: if `claude.use('db')` works it is the Claude version, otherwise it falls back
-to the local demo (`fallback()` in the template). That is why one file serves both.
+The old Claude-hosted page (https://claude.ai/artifact/74FsucXWHV31c2cPdfCX77, shared `db`, rules in §6) was
+published from the single-file version, now kept in `legacy/`. It is not maintained and can only be
+republished from a Claude cloud session.
 
 ## 2. Repo map
 ```
-index.html                 built demo page (template + seed). This is what Pages serves.
-src/index.template.html    the real source. Edit this, then rebuild.
-tools/build_demo.py        template + tools/demo_data.json -> index.html   (python3, stdlib only)
-tools/demo_data.json       38 sample listings, 8 sellers, sample reviews
-tests/smoke.js             Playwright smoke test (sign-up -> post -> search -> save search)
-supabase/migrations/       schema + RLS + storage bucket + RLS fixes (applied to the live project)
-supabase/config.jsonc      Supabase CLI config; `supabase config push` applies the auth part
-tests/rls.sql              38 RLS checks as fake users on the live project (rolled back)
-backend/HANDOFF.md         backend notes (call-mapping table etc.)
+index.html, src/styles.css   page shell and styles
+src/main.ts                  wiring: header buttons, keyboard, timers, start-up
+src/board.ts                 split-flap tiles, the two platforms, brand chips, cycle timer
+src/views/                   detail, sell (post/edit), profile (+review, profile form), filters, favs, report/admin, info
+src/state.ts                 shared mutable state (state, gate), selectors, hooks the data layer calls to refresh the UI
+src/filter.ts                pure search/filter logic (unit tested)
+src/catalog.ts, util.ts, modal.ts, chrome.ts, types.ts
+src/backend/index.ts         the one line that picks the data layer
+src/backend/local.ts         demo data layer on localStorage (keys pg-*)  ← Supabase twin goes beside it
+src/data/demo_data.json      38 sample listings, 8 sellers, sample reviews
+supabase/migrations/         schema + RLS + storage bucket + RLS fixes (applied to the live project)
+supabase/config.jsonc        Supabase CLI config; `supabase config push` applies the auth part
+tests/logic.test.ts          vitest unit tests (filters, expiry, ratings, seed, formatting)
+tests/smoke.mjs              Playwright smoke test of the built site
+tests/rls.sql                38 RLS checks as fake users on the live project (rolled back)
+.github/workflows/deploy.yml lint + tests + build + browser test, then deploy to Pages on main
+legacy/index.template.html   the old single-file page
+backend/HANDOFF.md           backend notes (call-mapping table etc.)
 ```
-Workflow: edit `src/index.template.html` → `python3 tools/build_demo.py` → `node tests/smoke.js` → commit both files.
-Inside the template, search for the `// ---------- … ----------` banners: catalog, state, backend, the sign,
-modal plumbing, listing detail, saved, profile, filters, post/edit, wiring.
+Workflow: `npm run dev` → edit → `npm run typecheck && npm run lint && npm test` → `npm run test:e2e` → push.
+Pages is deployed by the GitHub Action (Settings → Pages → Source: GitHub Actions), not from the branch.
+Tooling: Vite 8 (Rolldown, Rust bundler), TypeScript 7 (native compiler), oxlint (Rust), vitest.
 
 ## 3. Task A – page origin (DONE)
 The page is served from this repo at **https://sh0tybumbati.github.io/tech-terminal/** (Pages: `main` / root).
@@ -73,18 +79,18 @@ migrations; RLS tested on the live project (`tests/rls.sql`) and four holes fixe
   `listings.seller_id` → `profiles` → `auth.users`).
 
 Code to write (not started):
-- Replace the `backend` object and `init()`/`fallback()` data layer with Supabase (keep the same method
-  names so the UI keeps working). Map fields: `box→has_box`, `prevPrice→prev_price`, `sellerId→seller_id`,
+- Add `src/backend/supabase.ts` implementing `Backend` (`src/types.ts`) and load data into `state` the way
+  `startLocal()` does in `src/backend/local.ts`; switch `src/backend/index.ts`; add Realtime subscriptions.
+  The UI only talks to the `backend` object, so it should not need changes. Map fields: `box→has_box`, `prevPrice→prev_price`, `sellerId→seller_id`,
   `createdAt→created_at`, `np` (photo count) → count of `listing_photos`.
-- Sign-in / sign-out UI. Today identity = Claude's `user.id()`; the "Sign up" button just opens the profile form.
+- Sign-in / sign-out UI. Today identity is a random local id and the "Sign up" button just opens the profile form.
 - **Chat** UI on `threads`/`messages`; then **remove the public `contact` field** from listings (chat replaces it).
   Reviews are RLS-gated on having a thread with the seller, so chat must exist for reviews to work.
 - Block + report UI against `blocks`/`reports`; moderator panel reads `reports`, sets `listings.hidden`.
 - Saved-search alerts that work when the page is closed (Supabase Edge Function + email, or push).
 - Photos: upload to Storage instead of base64 data URLs (today ≤3 photos, shrunk to ~640px, stored in the db).
 
-Decision to make early: keep the single-file approach (simple, fine on Pages) or move to a small Vite/TS app
-once Supabase is in. The file is ~900 lines; moving is reasonable at this point.
+Decision made: moved to Vite + TypeScript before the Supabase work (done).
 
 ## 5. Not built (deliberately)
 Payments/escrow (GCash/Maya/PayMongo – needs a business account + legal review), offers/negotiation (build on
@@ -93,7 +99,7 @@ chat), IMEI / blacklist lookup (third-party service), email/push, image moderati
 
 ## 6. Claude-hosted version – facts you may need
 - Artifact slug `310b3b63-49e2-43b4-8094-44bac3b2be32`, shared publicly. It can only be republished from a
-  Claude cloud session (publish tools live there), not from a local checkout. `src/index.template.html` *is*
+  Claude cloud session (publish tools live there), not from a local checkout. `legacy/index.template.html` *is*
   the page that gets published (without the `/*DEMO_SEED*/` block).
 - Its `db` rules: `listings` (legacy; demo data) rw interact; `profiles/{self}`, `inventory/{self}`,
   `reviews/{self}` writable only by their owner; `photos` and `reports` writable by any contributor
@@ -116,7 +122,8 @@ chat), IMEI / blacklist lookup (third-party service), email/push, image moderati
 
 ## 8. Quick start
 ```bash
-python3 tools/build_demo.py              # rebuild index.html
-python3 -m http.server 8000              # open http://localhost:8000
-npm i -D playwright && npx playwright install chromium && node tests/smoke.js
+npm install
+npm run dev                                   # http://localhost:5173/tech-terminal/
+npm run typecheck && npm run lint && npm test
+npx playwright install chromium && npm run test:e2e
 ```

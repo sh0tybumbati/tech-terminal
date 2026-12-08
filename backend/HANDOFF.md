@@ -1,7 +1,7 @@
 # Tech Terminal – backend handoff
 
-The front-end (`../index.html`, a single file) already has the full UI. Today it stores data in
-either the Claude page's built-in database or `localStorage` (the GitHub Pages demo). This
+The front-end (a Vite + TypeScript app in `../src`) already has the full UI. Today it stores data in
+`localStorage` (the GitHub Pages demo) behind the `Backend` interface in `../src/types.ts`. This
 folder is what's needed to swap that for a real backend: **Supabase** (Postgres + Auth + Storage + Realtime).
 
 ## What's done
@@ -12,7 +12,7 @@ Remember: the page may only send `name, city, bio, color, agreed_terms_at` on pr
 `read_at` on message updates; `hidden` and `created_at` are decided by the database.
 
 ## Front-end work still to do (next session)
-The page talks to storage through one object, `backend` in `index.html`. Replace its methods:
+The UI talks to storage through one object, `backend` (`src/backend/index.ts`, implementing `Backend`). Write `src/backend/supabase.ts` with the same methods:
 
 | `backend.…`        | Supabase call |
 |--------------------|---------------|
