@@ -1,0 +1,231 @@
+-- RLS test for Tech Terminal. Runs entirely inside one transaction that is ROLLED BACK at the end
+-- (the final `raise exception` carries the report out), so nothing is left in the database.
+--
+--   supabase db query --remote --yes -f tests/rls.sql        # shows "RLS RESULTS ..." as the error text
+--
+-- Acts as four fake users via `set local role authenticated` + a JWT sub claim:
+--   a = seller, b = buyer, c = stranger, m = moderator.
+
+create or replace function pg_temp.rec(t text, ok boolean, detail text default '') returns void
+language plpgsql as $f$
+begin
+  perform set_config('t.res', coalesce(current_setting('t.res', true), '')
+    || (case when ok then 'PASS ' else 'FAIL ' end) || t
+    || (case when detail <> '' then '  [' || detail || ']' else '' end) || E'\n', true);
+end $f$;
+
+create or replace function pg_temp.act(uid uuid) returns void language plpgsql as $f$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', uid::text, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', uid::text, true);
+  execute 'set local role authenticated';
+end $f$;
+
+do $t$
+declare
+  a uuid := gen_random_uuid(); b uuid := gen_random_uuid();
+  c uuid := gen_random_uuid(); m uuid := gen_random_uuid(); d uuid := gen_random_uuid();
+  lst uuid; thr uuid; msg bigint;
+  ok boolean; det text; n int; s text;
+begin
+  insert into auth.users (id, aud, role, email) values
+    (a,'authenticated','authenticated','a@rls.test'), (b,'authenticated','authenticated','b@rls.test'),
+    (c,'authenticated','authenticated','c@rls.test'), (m,'authenticated','authenticated','m@rls.test'),
+    (d,'authenticated','authenticated','d@rls.test');
+  insert into public.profiles (id, name) values (a,'Alice'), (b,'Bobby'), (c,'Carla'), (m,'Mod');
+  insert into public.moderators values (m);
+
+  -- 1. listings: ownership
+  perform pg_temp.act(a); ok := false; det := '';
+  begin
+    insert into public.listings (seller_id, brand, model, storage, price, condition)
+      values (a,'Apple','iPhone 13','128GB',20000,'B') returning id into lst;
+    ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('seller can insert own listing', ok, det);
+
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin
+    insert into public.listings (seller_id, brand, model, storage, price, condition)
+      values (a,'Apple','Fake','64GB',1000,'C');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('cannot insert a listing as someone else', ok, det);
+
+  perform pg_temp.act(b);
+  select count(*) into n from public.listings where id = lst;
+  reset role; perform pg_temp.rec('buyer sees visible listing', n = 1, 'saw ' || n);
+
+  perform pg_temp.act(b);
+  update public.listings set price = 1 where id = lst; get diagnostics n = row_count;
+  reset role; perform pg_temp.rec('buyer cannot edit seller listing', n = 0, 'rows ' || n);
+
+  perform pg_temp.act(b);
+  delete from public.listings where id = lst; get diagnostics n = row_count;
+  reset role; perform pg_temp.rec('buyer cannot delete seller listing', n = 0, 'rows ' || n);
+
+  -- 2. block check (hole 1): a blocks b, then b must not see a's listings
+  perform pg_temp.act(a);
+  insert into public.blocks values (a, b);
+  reset role;
+  perform pg_temp.act(b);
+  select count(*) into n from public.listings where seller_id = a;
+  reset role; perform pg_temp.rec('blocked user cannot see blocker''s listings', n = 0, 'saw ' || n);
+  delete from public.blocks where blocker_id = a;
+
+  -- 3. moderation (hole 2): moderator hides, seller must not be able to unhide
+  perform pg_temp.act(m);
+  update public.listings set hidden = true where id = lst; get diagnostics n = row_count;
+  reset role; perform pg_temp.rec('moderator can hide a listing', n = 1, 'rows ' || n);
+
+  perform pg_temp.act(b);
+  select count(*) into n from public.listings where id = lst;
+  reset role; perform pg_temp.rec('hidden listing invisible to buyers', n = 0, 'saw ' || n);
+
+  perform pg_temp.act(a);
+  begin update public.listings set hidden = false where id = lst; exception when others then null; end;
+  reset role;
+  select hidden into ok from public.listings where id = lst;
+  perform pg_temp.rec('seller cannot unhide a moderated listing', ok, 'hidden=' || ok);
+  perform pg_temp.act(m); update public.listings set hidden = false where id = lst; reset role;  -- moderator restores it
+
+  -- 4. chat (hole 3)
+  perform pg_temp.act(b); ok := false; det := '';
+  begin
+    insert into public.threads (listing_id, buyer_id, seller_id) values (lst, b, a) returning id into thr;
+    insert into public.messages (thread_id, sender_id, body) values (thr, b, 'hello') returning id into msg;
+    ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('buyer can open a thread and send a message', ok, det);
+
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin insert into public.threads (listing_id, buyer_id, seller_id) values (lst, b, c);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('cannot open a thread naming a fake seller', ok, det);
+
+  perform pg_temp.act(c);
+  select count(*) into n from public.threads where id = thr;
+  reset role; perform pg_temp.rec('stranger cannot read the thread', n = 0, 'saw ' || n);
+  perform pg_temp.act(c);
+  select count(*) into n from public.messages where thread_id = thr;
+  reset role; perform pg_temp.rec('stranger cannot read messages', n = 0, 'saw ' || n);
+  perform pg_temp.act(c); ok := false; det := 'allowed';
+  begin insert into public.messages (thread_id, sender_id, body) values (thr, c, 'spam');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('stranger cannot post into the thread', ok, det);
+
+  perform pg_temp.act(a);
+  begin update public.messages set body = 'REWRITTEN' where id = msg; exception when others then null; end;
+  reset role;
+  select body into s from public.messages where id = msg;
+  perform pg_temp.rec('recipient cannot rewrite a message body', s = 'hello', 'body=' || s);
+
+  perform pg_temp.act(a); ok := false; det := '';
+  begin update public.messages set read_at = now() where id = msg; get diagnostics n = row_count; ok := n = 1;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('recipient can mark a message read', ok, det);
+
+  perform pg_temp.act(b);
+  update public.messages set read_at = null where id = msg; get diagnostics n = row_count;
+  reset role; perform pg_temp.rec('sender cannot touch own message read flag', n = 0, 'rows ' || n);
+
+  -- blocked users cannot start or continue a conversation
+  perform pg_temp.act(a); insert into public.blocks values (a, b); reset role;
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin insert into public.messages (thread_id, sender_id, body) values (thr, b, 'still here');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('blocked user cannot message the blocker', ok, det);
+  perform pg_temp.act(c); ok := false; det := '';
+  begin insert into public.threads (listing_id, buyer_id, seller_id) values (lst, c, a); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('non-blocked stranger can still open a thread', ok, det);
+  delete from public.blocks where blocker_id = a;
+  delete from public.threads where buyer_id = c;  -- keep c a true stranger for the review test
+
+  -- 5. reviews need a thread
+  perform pg_temp.act(c); ok := false; det := 'allowed';
+  begin insert into public.reviews (reviewer_id, seller_id, stars) values (c, a, 5);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('cannot review a seller you never chatted with', ok, det);
+  perform pg_temp.act(b); ok := false; det := '';
+  begin insert into public.reviews (reviewer_id, seller_id, stars) values (b, a, 4); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('can review a seller you chatted with', ok, det);
+
+  -- 6. profiles
+  perform pg_temp.act(b);
+  update public.profiles set name = 'Hacked' where id = a; get diagnostics n = row_count;
+  reset role; perform pg_temp.rec('cannot edit someone else''s profile', n = 0, 'rows ' || n);
+  perform pg_temp.act(b);
+  begin update public.profiles set phone_verified = true where id = b; exception when others then null; end;
+  reset role;
+  select phone_verified into ok from public.profiles where id = b;
+  perform pg_temp.rec('user cannot self-grant phone_verified', not ok, 'phone_verified=' || ok);
+
+  perform pg_temp.act(b); ok := false; det := '';
+  begin update public.profiles set name = 'Bobby B', city = 'Manila' where id = b; get diagnostics n = row_count; ok := n = 1;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('user can edit own profile', ok, det);
+  perform pg_temp.act(d); ok := false; det := 'allowed';
+  begin insert into public.profiles (id, name, phone_verified) values (d, 'Dee Dee', true);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('cannot sign up with phone_verified=true', ok, det);
+  perform pg_temp.act(d); ok := false; det := '';
+  begin insert into public.profiles (id, name, city) values (d, 'Dee Dee', 'Cebu'); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('normal sign-up profile insert works', ok, det);
+
+  -- 7. reports
+  perform pg_temp.act(b); ok := false; det := '';
+  begin insert into public.reports (listing_id, reporter_id, reason) values (lst, b, 'scam'); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('user can file a report', ok, det);
+  perform pg_temp.act(a);
+  select count(*) into n from public.reports;
+  reset role; perform pg_temp.rec('non-moderator cannot read reports', n = 0, 'saw ' || n);
+  perform pg_temp.act(m);
+  select count(*) into n from public.reports;
+  reset role; perform pg_temp.rec('moderator can read reports', n = 1, 'saw ' || n);
+
+  -- 8. private lists
+  perform pg_temp.act(b);
+  insert into public.favorites values (b, lst);
+  reset role; perform pg_temp.act(a);
+  select count(*) into n from public.favorites;
+  reset role; perform pg_temp.rec('favorites are private', n = 0, 'saw ' || n);
+
+  -- 9. anonymous visitors
+  execute 'set local role anon';
+  select count(*) into n from public.profiles;
+  reset role; perform pg_temp.rec('anon sees no profiles', n = 0, 'saw ' || n);
+  execute 'set local role anon';
+  select count(*) into n from public.listings;
+  reset role; perform pg_temp.rec('anon sees no listings', n = 0, 'saw ' || n);
+
+  -- 10. active-listing cap (a already has 1)
+  perform pg_temp.act(a);
+  insert into public.listings (seller_id, brand, model, storage, price, condition)
+    select a, 'Apple', 'M' || g, '64GB', 5000, 'B' from generate_series(1, 14) g;
+  reset role;
+  perform pg_temp.act(a); ok := false; det := 'allowed';
+  begin insert into public.listings (seller_id, brand, model, storage, price, condition)
+    values (a, 'Apple', 'M16', '64GB', 5000, 'B');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('16th active listing is rejected', ok, det);
+
+  -- 11. storage: own folder only
+  perform pg_temp.act(b); ok := false; det := '';
+  begin insert into storage.objects (bucket_id, name, owner) values ('listing-photos', b || '/p.jpg', b); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('upload into own folder allowed', ok, det);
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin insert into storage.objects (bucket_id, name, owner) values ('listing-photos', a || '/p.jpg', b);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('upload into someone else''s folder denied', ok, det);
+
+  -- The management API truncates long error text, so report only a count plus the failures.
+  s := current_setting('t.res');
+  raise exception E'RLS RESULTS (rolled back): % pass, % fail\n%',
+    (select count(*) from unnest(string_to_array(s, E'\n')) l where l like 'PASS%'),
+    (select count(*) from unnest(string_to_array(s, E'\n')) l where l like 'FAIL%'),
+    coalesce((select string_agg(l, E'\n') from unnest(string_to_array(s, E'\n')) l where l like 'FAIL%'), 'no failures');
+end $t$;
