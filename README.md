@@ -3,7 +3,7 @@
 A peer-to-peer marketplace for used phones. New listings land live on a split-flap
 departure-board sign: two platforms, each cycling through one brand at a time.
 
-**Live demo:** https://sh0tybumbati.github.io/tech_terminal/ (static – see below)
+**Live demo:** https://sh0tybumbati.github.io/tech-terminal/ (static – see below)
 
 ## What's in the app
 - Split-flap board with two platforms, brand paging, hold-a-brand chips, and live "new listing" jumps
@@ -21,9 +21,9 @@ departure-board sign: two platforms, each cycling through one brand at a time.
 ## Repo layout
 - `index.html` – the demo build (the page plus seeded sample data), served by Pages
 - `src/index.template.html` – the same page without seed data (`/*DEMO_SEED*/` marks where it goes)
-- `backend/schema.sql` – Supabase/Postgres schema with row-level security (tested on Postgres 16)
+- `supabase/` – Supabase config and migrations (schema, row-level security, storage bucket, RLS fixes)
 - `backend/HANDOFF.md` – backend-specific notes; the full handoff is `HANDOFF.md` at the repo root
-- `tools/`, `tests/` – demo build script + sample data, and a Playwright smoke test
+- `tools/`, `tests/` – demo build script + sample data, a Playwright smoke test, and `tests/rls.sql` (RLS checks run against Supabase)
 
 ## Status / not built yet
 Real accounts, private in-app chat, payments/escrow, offers, IMEI/blacklist checks, push/email alerts.

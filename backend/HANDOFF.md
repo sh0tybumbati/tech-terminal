@@ -5,22 +5,11 @@ either the Claude page's built-in database or `localStorage` (the GitHub Pages d
 folder is what's needed to swap that for a real backend: **Supabase** (Postgres + Auth + Storage + Realtime).
 
 ## What's done
-- `schema.sql` – tables, constraints, row-level-security policies, a 15-active-listing limit per seller.
-- **Tested** against a local PostgreSQL 16 with a stubbed `auth.uid()`: users can't write each other's
-  profiles/listings, can't read other people's chats/favourites, can't review someone they haven't chatted
-  with, moderators can hide listings and read reports, hidden listings disappear for everyone else.
-- **Not tested** against a real Supabase project (Auth, Storage policies, Realtime) – those lines are
-  commented at the bottom of `schema.sql`.
-
-## Steps that need your accounts (can't be done from a cloud sandbox)
-1. Create a Supabase project. Copy the **project URL** and the **anon (publishable) key** – the anon key is
-   safe in front-end code *only because* RLS is on. Never put the `service_role` key in the page.
-2. SQL editor → run `schema.sql`, then the commented "Supabase-only extras" block at its bottom
-   (realtime publication + the `listing-photos` storage bucket and its policies).
-3. Auth → enable Email (magic link or password) and, if you want phone numbers, Phone (needs an SMS
-   provider such as Twilio). Set the site URL to your Pages address and add it to the redirect list.
-4. Add yourself as moderator: `insert into moderators values ('<your auth user id>');`
-5. Put the URL + anon key into the page config (see "Front-end work" below) and deploy.
+The Supabase project exists and is migrated; see the root `HANDOFF.md` §4 for ids, CLI workflow and what is
+left for you. The schema lives in `../supabase/migrations/` (tables, constraints, RLS, 15-active-listing limit,
+realtime, `listing-photos` bucket) and `../tests/rls.sql` checks it as fake users on the live project.
+Remember: the page may only send `name, city, bio, color, agreed_terms_at` on profile writes, and only
+`read_at` on message updates; `hidden` and `created_at` are decided by the database.
 
 ## Front-end work still to do (next session)
 The page talks to storage through one object, `backend` in `index.html`. Replace its methods:

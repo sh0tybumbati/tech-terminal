@@ -25,48 +25,54 @@ src/index.template.html    the real source. Edit this, then rebuild.
 tools/build_demo.py        template + tools/demo_data.json -> index.html   (python3, stdlib only)
 tools/demo_data.json       38 sample listings, 8 sellers, sample reviews
 tests/smoke.js             Playwright smoke test (sign-up -> post -> search -> save search)
-backend/schema.sql         Supabase/Postgres schema + RLS (tested on Postgres 16)
-backend/HANDOFF.md         backend-specific notes (call-mapping table etc.)
+supabase/migrations/       schema + RLS + storage bucket + RLS fixes (applied to the live project)
+supabase/config.jsonc      Supabase CLI config; `supabase config push` applies the auth part
+tests/rls.sql              38 RLS checks as fake users on the live project (rolled back)
+backend/HANDOFF.md         backend notes (call-mapping table etc.)
 ```
 Workflow: edit `src/index.template.html` → `python3 tools/build_demo.py` → `node tests/smoke.js` → commit both files.
 Inside the template, search for the `// ---------- … ----------` banners: catalog, state, backend, the sign,
 modal plumbing, listing detail, saved, profile, filters, post/edit, wiring.
 
-## 3. Task A – swap the page origin to this repo (do first, small)
-1. **Enable Pages** on this repo: Settings → Pages → Deploy from a branch → `main` / `(root)`.
-   (Could not be done from the cloud session – no admin API access.) Expected URL:
-   `https://sh0tybumbati.github.io/tech_terminal/`. Check: `curl -sI <url>` returns 200.
-2. **Retire the old copy** in `sh0tybumbati/sh0tybumbati.github.io` → folder `tech-terminal/`
-   (it contains an older copy of the page plus `backend/`). Nothing else in that repo links to it
-   (grepped for `tech-terminal`, `phone-gate`, `tech_terminal`). Either delete the folder, or replace
-   `tech-terminal/index.html` with a redirect so existing links keep working:
-   ```html
-   <!DOCTYPE html><meta charset="utf-8"><title>Moved</title>
-   <meta http-equiv="refresh" content="0; url=https://sh0tybumbati.github.io/tech_terminal/">
-   <link rel="canonical" href="https://sh0tybumbati.github.io/tech_terminal/">
-   <a href="https://sh0tybumbati.github.io/tech_terminal/">Tech Terminal has moved</a>
-   ```
-   and `git rm -r tech-terminal/backend`.
-3. **Gotcha – same origin, shared `localStorage`.** Both paths are on `sh0tybumbati.github.io`, so
-   demo data and profiles saved by visitors at the old path are visible at the new one (keys `pg-*`).
-   If you ever change the seed format, bump the key names or clear them. A custom domain would reset it.
-4. Optional: add a link from the portfolio's project wall; pick a licence (none is set yet, so by default
-   nobody may reuse the code).
+## 3. Task A – page origin (DONE)
+The page is served from this repo at **https://sh0tybumbati.github.io/tech-terminal/** (Pages: `main` / root).
+The repo was renamed `tech_terminal` → `tech-terminal` so the path matches the old URL, and the old
+`tech-terminal/` folder was removed from `sh0tybumbati.github.io`. Still open: pick a licence (none is
+set, so by default nobody may reuse the code) and optionally link it from the portfolio's project wall.
+Gotcha: same origin as the portfolio, so `localStorage` keys (`pg-*`) are shared with the old copy;
+if you change the seed format, bump the key names.
 
-## 4. Task B – real backend (the big one)
+## 4. Task B – real backend
 Goal: real accounts, private chat, shared listings across everyone, photo storage, notifications.
-Chosen stack: **Supabase** (Postgres + Auth + Storage + Realtime). `backend/schema.sql` is ready and tested;
-`backend/HANDOFF.md` has the call-mapping table from the page's `backend` object to Supabase calls.
+Stack: **Supabase**. Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
+(dashboard: https://supabase.com/dashboard/project/ezrkkjfnoimjvqhbakix). `backend/HANDOFF.md` has the
+call-mapping table from the page's `backend` object to Supabase calls.
 
-Needs your accounts (cannot be done by the cloud session):
-1. Create the Supabase project; note URL + **anon/publishable** key (never the `service_role` key in the page).
-2. Run `schema.sql`, then the commented "Supabase-only extras" block (realtime publication, `listing-photos`
-   bucket + policies).
-3. Auth: enable Email (magic link/password); Phone only if you add an SMS provider (Twilio etc.).
-   Add the Pages URL to the redirect list.
-4. `insert into moderators values ('<your auth user id>');`
+**Done:** project created; schema, realtime publication and the `listing-photos` bucket applied as
+migrations; RLS tested on the live project (`tests/rls.sql`) and four holes fixed (blocks, moderator-only
+`hidden`, message edits, self-set `phone_verified`) plus client-chosen `created_at`; Auth configured
+(site URL + redirects for Pages and localhost, email confirmations on, 8-char passwords).
 
-Code to write:
+**Still needs you / later:**
+1. Add the **anon/publishable** key to the page (`supabase projects api-keys`). Never the `service_role` key.
+2. After your first sign-up: `insert into moderators values ('<your auth user id>');`
+3. Custom SMTP before real users (the built-in sender is heavily rate limited). Phone sign-in only with
+   an SMS provider.
+4. Free projects pause after about a week idle; use Pro or a keep-alive for a live marketplace.
+
+**Working with the project (Supabase CLI via mise, logged in with `supabase login`):**
+- DB password is in `~/.config/tech_terminal/db-password` (outside the repo); export it as `SUPABASE_DB_PASSWORD`.
+- The CLI targets the *local* stack by default; add `--remote`. Agent runs need `--yes` for hosted writes.
+- New migration: add `supabase/migrations/<timestamp>_name.sql` by hand (`supabase migration new` hung once),
+  then `supabase db push --remote --yes`.
+- Auth settings: edit `supabase/config.jsonc`, `supabase config diff`, then `supabase config push --yes`.
+  Keep the file's values equal to the remote for anything you don't mean to change (the template defaults differ).
+- RLS test: `supabase db query --remote --yes -f tests/rls.sql` (needs ~40 s; output is the error text because
+  the script rolls back; the API truncates long messages, so it prints only counts and failures).
+- Demo listings are *not* in Supabase yet; seed them as part of the front-end swap (needs auth users, since
+  `listings.seller_id` → `profiles` → `auth.users`).
+
+Code to write (not started):
 - Replace the `backend` object and `init()`/`fallback()` data layer with Supabase (keep the same method
   names so the UI keeps working). Map fields: `box→has_box`, `prevPrice→prev_price`, `sellerId→seller_id`,
   `createdAt→created_at`, `np` (photo count) → count of `listing_photos`.

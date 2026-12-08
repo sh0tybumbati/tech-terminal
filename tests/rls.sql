@@ -201,6 +201,24 @@ begin
   select count(*) into n from public.listings;
   reset role; perform pg_temp.rec('anon sees no listings', n = 0, 'saw ' || n);
 
+  -- 9b. created_at cannot be chosen by clients (board ordering / bump abuse)
+  perform pg_temp.act(b); ok := false; det := '';
+  begin
+    insert into public.listings (seller_id, brand, model, storage, price, condition, created_at)
+      values (b, 'Apple', 'Future', '64GB', 5000, 'B', '2100-01-01') returning created_at <= now() into ok;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('insert cannot set a future created_at', ok, det);
+  perform pg_temp.act(a);
+  update public.listings set created_at = '2100-01-01' where id = lst;
+  reset role;
+  select created_at <= now() into ok from public.listings where id = lst;
+  perform pg_temp.rec('update cannot set a future created_at', ok);
+  perform pg_temp.act(a);
+  update public.listings set created_at = '2000-01-01' where id = lst;
+  reset role;
+  select created_at > now() - interval '1 minute' into ok from public.listings where id = lst;
+  perform pg_temp.rec('bump sets created_at to now, not a chosen date', ok);
+
   -- 10. active-listing cap (a already has 1)
   perform pg_temp.act(a);
   insert into public.listings (seller_id, brand, model, storage, price, condition)
