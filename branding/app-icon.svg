@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Tech Terminal app icon: two split-flap tiles spelling "T T" (cream and amber) on the board's dark case colour. Full-bleed square: Meta/Apple/Google round the corners themselves. -->
+  <rect width="1024" height="1024" fill="#1f2227"/>
+  <g>
+    <rect x="96" y="176" width="396" height="672" rx="44" fill="#0b0d12"/>
+    <rect x="532" y="176" width="396" height="672" rx="44" fill="#0b0d12"/>
+    <!-- letter T (cream, left) -->
+    <rect x="166" y="276" width="256" height="96" rx="8" fill="#f5f1e6"/>
+    <rect x="246" y="276" width="96" height="472" rx="8" fill="#f5f1e6"/>
+    <!-- letter T (amber, right) -->
+    <rect x="602" y="276" width="256" height="96" rx="8" fill="#e8a83a"/>
+    <rect x="682" y="276" width="96" height="472" rx="8" fill="#e8a83a"/>
+    <!-- the split-flap seam through each tile -->
+    <rect x="96" y="504" width="396" height="16" fill="#000" opacity=".85"/>
+    <rect x="532" y="504" width="396" height="16" fill="#000" opacity=".85"/>
+  </g>
+</svg>
