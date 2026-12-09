@@ -62,8 +62,8 @@ function stockTab() {
   };
   q.oninput = () => { stockQ = q.value; applyQ(); };
   queueMicrotask(applyQ);
-  const row = (l: Listing) => el('div', { class: 'prow', 'data-t': [l.brand, l.model, l.storage, l.color, l.condition, l.status === 'sold' ? 'sold' : '', l.sample ? 'sample' : '', String(l.price)].join(' ').toLowerCase(), onclick: () => openDetail(l.id) },
-    el('div', { class: 'm' }, el('b', {}, l.brand + ' ' + l.model + ' · ' + l.storage), el('small', {}, money(l.price) + ' · ' + ago(l.createdAt) + (l.status === 'sold' ? ' · sold' : '') + (l.sample ? ' · sample' : ''))),
+  const row = (l: Listing) => el('div', { class: 'prow', 'data-t': [l.brand, l.model, l.storage, l.color, l.condition, l.status === 'sold' ? 'sold' : l.status === 'reserved' ? 'reserved' : '', l.sample ? 'sample' : '', String(l.price)].join(' ').toLowerCase(), onclick: () => openDetail(l.id) },
+    el('div', { class: 'm' }, el('b', {}, l.brand + ' ' + l.model + ' · ' + l.storage), el('small', {}, money(l.price) + ' · ' + ago(l.createdAt) + (l.status === 'sold' ? ' · sold' : l.status === 'reserved' ? ' · reserved' : '') + (l.sample ? ' · sample' : ''))),
     el('div', { class: 'a' },
       el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSell(l); } }, 'Edit'),
       l.status === 'sold'

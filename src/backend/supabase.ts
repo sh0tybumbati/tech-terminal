@@ -206,6 +206,14 @@ export const supabaseBackend: Backend = {
     await loadListings();
     refreshAll();
   },
+  async getPrivate(listingId) {
+    const r = must(await db().from('listing_private').select('imei,cost,note').eq('listing_id', listingId).maybeSingle()) as { imei: string | null; cost: number | null; note: string | null } | null;
+    return r ? { imei: r.imei ?? undefined, cost: r.cost ?? undefined, note: r.note ?? undefined } : {};
+  },
+  async savePrivate(listingId, p) {
+    if (!p.imei && p.cost == null && !p.note) { must(await db().from('listing_private').delete().eq('listing_id', listingId)); return; }
+    must(await db().from('listing_private').upsert({ listing_id: listingId, imei: p.imei || null, cost: p.cost ?? null, note: p.note || null, updated_at: new Date().toISOString() }));
+  },
   async getPhotos(listingId) {
     return (photoPaths[listingId] ?? []).map(photoUrl);
   },

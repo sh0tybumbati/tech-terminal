@@ -45,6 +45,10 @@ export function openSell(existing?: Listing) {
     tested: el('input', { type: 'checkbox' }),
     unlocked: el('input', { type: 'checkbox' }),
     box: el('input', { type: 'checkbox' }),
+    warranty: el('input', { list: 'warranty-opts', maxlength: 40, placeholder: 'e.g. 7-day store warranty' }),
+    imei: el('input', { maxlength: 40, placeholder: 'IMEI or serial number', autocomplete: 'off' }),
+    cost: el('input', { type: 'number', min: 0, step: 100, placeholder: 'What the store paid' }),
+    pnote: el('textarea', { rows: 2, maxlength: 500, placeholder: 'Where it came from, repairs done… (only the team sees this)' }),
   };
   const err = el('div', { class: 'err' }), prev = el('div', { class: 'preview' });
   let imgs: string[] = [], imgsChanged = false;
@@ -103,6 +107,8 @@ export function openSell(existing?: Listing) {
     f.other.style.display = existing.brand === 'Other' || idx < 0 ? '' : 'none';
     f.year.value = String(existing.year); f.storage.value = existing.storage; f.cond.value = existing.condition; f.battery.value = existing.battery ? String(existing.battery) : ''; f.color.value = existing.color || '';
     f.price.value = String(existing.price); f.notes.value = existing.notes || '';
+    f.warranty.value = existing.warranty || '';
+    backend.getPrivate(existing.id).then((p) => { f.imei.value = p.imei || ''; f.cost.value = p.cost != null ? String(p.cost) : ''; f.pnote.value = p.note || ''; }).catch(() => {});
     f.tested.checked = !!existing.tested; f.unlocked.checked = !!existing.unlocked; f.box.checked = !!existing.box;
     if ((existing.np ?? 0) > 0) backend.getPhotos(existing.id).then((a) => { if (!imgsChanged) { imgs = a.slice(); paintThumbs(); } }).catch(() => {});
     updatePrev();
@@ -118,13 +124,15 @@ export function openSell(existing?: Listing) {
       const base: Partial<Listing> = existing ?? { id: crypto.randomUUID(), status: 'active', createdAt: Date.now() };
       const l = {
         ...base, brand: b, model: model.slice(0, 40), year, storage: f.storage.value, price, condition: f.cond.value, battery, color: f.color.value.trim().slice(0, 30), notes: f.notes.value.trim().slice(0, 500),
-        tested: f.tested.checked, unlocked: f.unlocked.checked, box: f.box.checked, np: imgs.length, updatedAt: Date.now(),
+        tested: f.tested.checked, unlocked: f.unlocked.checked, box: f.box.checked, warranty: f.warranty.value.trim().slice(0, 40) || undefined, np: imgs.length, updatedAt: Date.now(),
       } as Listing;
       if (existing && price < existing.price) { l.prevPrice = existing.price; l.droppedAt = Date.now(); }
       else if (existing && price > existing.price) { delete l.prevPrice; delete l.droppedAt; }
       submit.disabled = true;
       try {
         await backend.save(l); // the listing must exist before photo rows can point at it
+        const cost = f.cost.value === '' ? undefined : Math.max(0, Math.round(+f.cost.value));
+        await backend.savePrivate(l.id, { imei: f.imei.value.trim().slice(0, 40) || undefined, cost, note: f.pnote.value.trim().slice(0, 500) || undefined });
         if (!existing || imgsChanged) { if (imgs.length || existing) await backend.setPhotos(l.id, imgs); delete photoCache[l.id]; }
         closeModal();
         toast(existing ? 'Phone updated' : 'Added! Watch it land on the board.');
@@ -139,5 +147,8 @@ export function openSell(existing?: Listing) {
     el('label', {}, 'Photos'), drop, file, thumbs,
     el('label', {}, 'Checks'), el('label', { class: 'chk' }, f.tested, 'Fully tested – all functions work'), el('label', { class: 'chk' }, f.unlocked, 'Network / carrier unlocked'), el('label', { class: 'chk' }, f.box, 'Includes box & accessories'),
     field('Notes', f.notes),
+    field('Warranty (shown to customers)', el('div', {}, f.warranty, el('datalist', { id: 'warranty-opts' }, ['No warranty', '7-day store warranty', '30-day store warranty', '3-month store warranty'].map((v) => el('option', { value: v }))))),
+    el('div', { class: 'privbox' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Team only – customers never see this'),
+      el('div', { class: 'grid2' }, field('IMEI / serial', f.imei), field('Cost price (PHP)', f.cost)), field('Internal note', f.pnote)),
     err, el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: closeModal }, 'Cancel'), submit)]);
 }

@@ -1,6 +1,6 @@
 // Demo data layer: everything lives in this browser's localStorage. There is no second person to talk to, so the
 // demo lets you flip between seeing the store as a customer and as an admin (header button) and answers yourself.
-import type { Backend, Message, Thread } from '../types';
+import type { Backend, Message, PrivateInfo, Thread } from '../types';
 import { state, hooks, viewer } from '../state';
 import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
@@ -40,6 +40,12 @@ export const localBackend: Backend = {
     const m = lsGet<Record<string, string[]>>('pg-photos', {});
     if (arr.length) m[id] = arr; else delete m[id];
     lsSet('pg-photos', m);
+  },
+  async getPrivate(id) { return lsGet<Record<string, PrivateInfo>>('pg-private', {})[id] || {}; },
+  async savePrivate(id, p) {
+    const m = lsGet<Record<string, PrivateInfo>>('pg-private', {});
+    if (p.imei || p.cost != null || p.note) m[id] = p; else delete m[id];
+    lsSet('pg-private', m);
   },
   async getPhotos(id) {
     return lsGet<Record<string, string[]>>('pg-photos', {})[id] || [];

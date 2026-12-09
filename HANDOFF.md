@@ -41,7 +41,7 @@ tests/logic.test.ts, mapping.test.ts, legal.test.ts   vitest unit tests
 tests/smoke.mjs              Playwright test of the demo build (customer + admin flows)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
 tests/live-store.mjs         end-to-end against the live project: 2 admins + customers (secret key; not in CI)
-tests/rls.sql                86 RLS checks as fake users on the live project (rolled back)
+tests/rls.sql                95 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser tests, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
 backend/HANDOFF.md           backend notes (call-mapping table etc.; written for the peer-to-peer version)
@@ -72,6 +72,7 @@ Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
 - `threads` (one per customer per phone) and `messages`: the customer and every admin. Admin messages carry the admin's
   id (internal record) but display as "Tech Terminal". One admin reading a customer's message marks it read for all.
   Spam limits: 20 messages a minute, 30 new conversations a day. Admins can delete a conversation.
+- `listings.warranty` (public text) and status `active | reserved | sold` (reserved = on hold, still on the board, dimmed). `listing_private` (IMEI, cost, internal note) is admin-only; shown in the phone's Manage panel with the margin.
 - `favorites`, `saved_searches`: private. "Delete my profile & data" deletes the profile and everything cascades.
 - Storage `listing-photos`: public to view; any admin may upload/replace/delete. Paths are `<listing id>/<uuid>.jpg`.
 - Realtime: listings, listing_photos, threads, messages. Profiles are not live (an admin's view loads a new customer's
@@ -83,12 +84,11 @@ Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
 2. **Meta / Facebook login** (PARKED: Meta would not verify the business; hidden unless built with `VITE_ENABLE_FACEBOOK=1`).
 3. **Custom SMTP** (e.g. Resend). The built-in sender allows ~2 emails/hour, which also limits email codes and
    confirmation mails. Dashboard → Authentication → SMTP, then raise the rate limit.
-4. Free projects pause after about a week idle; use Pro or a keep-alive for a live shop.
+4. Free projects pause after about a week idle: `.github/workflows/keepalive.yml` reads the board twice a week to prevent it (or use Pro).
 5. **Store details**: the footer, Terms and Privacy are templates (contact is the proof-of-concept address). Add the real
    store name, address, hours, payment and warranty terms, and get the legal text reviewed.
 
-**Not built yet:** email/push notifications for new messages (needs SMTP + an Edge Function), stock quantities or
-reservations, order tracking, payments, pagination (the board loads every phone; fine for a few thousand), image
+**Not built yet:** email/push notifications for new messages (needs SMTP + an Edge Function), stock quantities, order tracking, payments, pagination (the board loads every phone; fine for a few thousand), image
 moderation.
 
 **Working with the project (Supabase CLI via mise, `supabase login` done):**

@@ -4,7 +4,7 @@ import type { Listing, Message, Profile, SavedSearch, Filters, Thread } from '..
 export interface ListingRow {
   id: string; brand: string; model: string; year: number | null; storage: string; price: number;
   prev_price: number | null; condition: string; battery: number | null; color: string | null; notes: string | null;
-  tested: boolean; unlocked: boolean; has_box: boolean; status: string; sample?: boolean;
+  tested: boolean; unlocked: boolean; has_box: boolean; status: string; warranty?: string | null; sample?: boolean;
   created_at: string; updated_at?: string; listing_photos?: { path: string; position: number }[] | null;
 }
 export interface ProfileRow { id: string; name: string; color: string | null; created_at: string }
@@ -19,7 +19,7 @@ export function rowToListing(r: ListingRow): Listing {
     id: r.id, brand: r.brand, model: r.model, year: r.year ?? 0, storage: r.storage,
     price: r.price, prevPrice: r.prev_price ?? undefined, condition: r.condition.trim(), battery: r.battery,
     color: r.color ?? undefined, notes: r.notes ?? undefined,
-    tested: r.tested, unlocked: r.unlocked, box: r.has_box, status: r.status === 'sold' ? 'sold' : 'active',
+    tested: r.tested, unlocked: r.unlocked, box: r.has_box, status: r.status === 'sold' ? 'sold' : r.status === 'reserved' ? 'reserved' : 'active', warranty: r.warranty || undefined,
     createdAt: ms(r.created_at), updatedAt: r.updated_at ? ms(r.updated_at) : undefined,
     np: r.listing_photos?.length ?? 0, sample: r.sample || undefined,
   };
@@ -30,7 +30,7 @@ export function listingToRow(l: Listing) {
   return {
     brand: l.brand, model: l.model, year: l.year, storage: l.storage, price: l.price, prev_price: l.prevPrice ?? null,
     condition: l.condition, battery: l.battery, color: l.color || null, notes: l.notes || null,
-    tested: l.tested, unlocked: l.unlocked, has_box: l.box, status: l.status,
+    tested: l.tested, unlocked: l.unlocked, has_box: l.box, status: l.status, warranty: l.warranty || null,
   };
 }
 

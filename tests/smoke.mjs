@@ -122,6 +122,27 @@ try {
   await p.click('.modal .tab:text-is("Team")');
   assert.match(await p.textContent('.modal'), /Who can manage the store/);
   await p.click('.modal .tab:text-is("Stock")');
+  // private extras, reserve and release
+  await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Edit")').click();
+  await p.fill('.modal input[placeholder="e.g. 7-day store warranty"]', '7-day store warranty');
+  await p.fill('.modal input[placeholder="IMEI or serial number"]', '356938035643809');
+  await p.fill('.modal input[placeholder="What the store paid"]', '30000');
+  await p.click('.modal >> text=Save changes');
+  await p.waitForTimeout(400);
+  await p.click('#adminBtn');
+  await p.locator('.modal .prow', { hasText: '45,678' }).click();
+  assert.match(await p.textContent('.modal'), /7-day store warranty/, 'warranty is shown');
+  await p.waitForSelector('.modal .privbox >> text=356938035643809');
+  assert.match(await p.textContent('.modal .privbox'), /margin .*15,678/, 'admin sees IMEI, cost and margin');
+  await p.click('.modal button:text-is("Reserve")');
+  await p.waitForTimeout(300);
+  await p.click('#adminBtn');
+  assert.match(await p.textContent('.modal'), /45,678 · .*reserved/, 'phone is on hold');
+  await p.locator('.modal .prow', { hasText: '45,678' }).click();
+  assert.match(await p.textContent('.modal'), /Release hold/);
+  await p.click('.modal button:text-is("Release hold")');
+  await p.waitForTimeout(300);
+  await p.click('#adminBtn');
   await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Sold")').click();
   await p.waitForTimeout(500);
   assert.match(await p.textContent('.modal'), /45,678 · .*sold/, 'marked sold');

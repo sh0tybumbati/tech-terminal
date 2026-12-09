@@ -212,6 +212,7 @@ export function renderBoard() {
       const l = pn.rows[k], r = P.rows[k], d = 120 + k * 70;
       r._id = l ? l.id : null;
       r.classList.toggle('empty', !l);
+      r.classList.toggle('hold', l?.status === 'reserved');
       if (l) {
         r.title = 'Grade ' + l.condition + ' · tap for details';
         r.tabIndex = 0;

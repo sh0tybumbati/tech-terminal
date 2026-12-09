@@ -14,7 +14,8 @@ export interface Listing {
   tested: boolean;
   unlocked: boolean;
   box: boolean;
-  status: 'active' | 'sold';
+  status: 'active' | 'reserved' | 'sold'; // reserved = on hold for a customer
+  warranty?: string;
   soldAt?: number;
   createdAt: number;
   updatedAt?: number;
@@ -50,6 +51,8 @@ export interface Filters {
 }
 export interface SavedSearch { id: string; name: string; q: string; f: Filters; ts: number }
 
+export interface PrivateInfo { imei?: string; cost?: number; note?: string }
+
 /** Everything the UI needs from a data layer. The demo implements it on localStorage. */
 export interface Backend {
   // stock (admins only)
@@ -57,6 +60,9 @@ export interface Backend {
   remove(l: Listing): Promise<void>;
   setPhotos(id: string, imgs: string[]): Promise<void>;
   getPhotos(id: string): Promise<string[]>;
+  /** IMEI, cost and an internal note: admins only (a separate table the database hides from everyone else). */
+  getPrivate(id: string): Promise<PrivateInfo>;
+  savePrivate(id: string, p: PrivateInfo): Promise<void>;
   // customers
   saveProfile(p: Profile): Promise<void>;
   saveFavs(ids: string[]): Promise<void>;

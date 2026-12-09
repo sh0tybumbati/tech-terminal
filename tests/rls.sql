@@ -239,6 +239,23 @@ begin
   n := pg_temp.w(c, format('delete from public.profiles where id = %L', d));
   perform pg_temp.rec('cannot delete someone else''s profile', n = 0 or n = -1, 'rows ' || n);
 
+  -- ============ 6b. per-phone extras ============
+  n := pg_temp.w(a, format($q$insert into public.listing_private (listing_id, imei, cost, note) values (%L, '356938035643809', 25000, 'bought from a walk-in')$q$, lst));
+  perform pg_temp.rec('admin can store a private IMEI / cost / note', n = 1, coalesce(current_setting('t.err', true), ''));
+  perform pg_temp.rec('the other admin reads it', pg_temp.c(a2, format('select count(*) from public.listing_private where listing_id = %L', lst)) = 1);
+  perform pg_temp.rec('a customer cannot read private details', pg_temp.c(c, format('select count(*) from public.listing_private where listing_id = %L', lst)) = 0);
+  perform pg_temp.rec('a visitor cannot read private details', coalesce(pg_temp.c(null, format('select count(*) from public.listing_private where listing_id = %L', lst)), -1) <= 0);
+  n := pg_temp.w(c, format($q$update public.listing_private set cost = 1 where listing_id = %L$q$, lst));
+  perform pg_temp.rec('a customer cannot change private details', n = 0 or n = -1, 'rows ' || n);
+  n := pg_temp.w(c, format($q$insert into public.listing_private (listing_id, imei) values (%L, 'x')$q$, lst2));
+  perform pg_temp.rec('a customer cannot add private details', n = -1, 'rows ' || n);
+  n := pg_temp.w(a, format($q$update public.listings set status = 'reserved', warranty = '7-day store warranty' where id = %L$q$, lst));
+  perform pg_temp.rec('admin can reserve a phone and set its warranty', n = 1, coalesce(current_setting('t.err', true), ''));
+  perform pg_temp.rec('a visitor sees the reservation and warranty', pg_temp.c(null, format($q$select count(*) from public.listings where id = %L and status = 'reserved' and warranty is not null$q$, lst)) = 1);
+  n := pg_temp.w(a, format($q$update public.listings set status = 'active' where id = %L$q$, lst));
+  n := pg_temp.w(a, format($q$update public.listings set status = 'banana' where id = %L$q$, lst));
+  perform pg_temp.rec('an unknown status is refused', n = -1, 'rows ' || n);
+
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',
     not exists (select 1 from information_schema.tables where table_schema = 'public' and table_name in ('reports', 'reviews', 'blocks', 'suspensions', 'mod_actions', 'listing_contacts', 'moderators')));

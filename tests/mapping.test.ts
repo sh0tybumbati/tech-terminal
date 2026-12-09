@@ -18,6 +18,17 @@ describe('rowToListing', () => {
     expect(l.prevPrice).toBeUndefined();
     expect(l.notes).toBeUndefined();
   });
+  it('maps the reserved status and the public warranty, and writes both back', () => {
+    const l = rowToListing(row({ status: 'reserved', warranty: '7-day store warranty' }));
+    expect(l).toMatchObject({ status: 'reserved', warranty: '7-day store warranty' });
+    expect(listingToRow(l)).toMatchObject({ status: 'reserved', warranty: '7-day store warranty' });
+    expect(listingToRow({ ...l, warranty: undefined }).warranty).toBeNull();
+  });
+  it('never carries private fields (IMEI, cost) on a listing', () => {
+    const l = rowToListing(row({ imei: '123', cost: 5 } as never)) as unknown as Record<string, unknown>;
+    for (const k of ['imei', 'cost', 'note']) expect(l[k]).toBeUndefined();
+    expect(Object.keys(listingToRow(rowToListing(row())))).not.toContain('imei');
+  });
   it('has no seller or location: the stock belongs to the store', () => {
     const l = rowToListing(row()) as unknown as Record<string, unknown>;
     for (const k of ['sellerId', 'seller', 'city', 'contact', 'hiddenReason']) expect(l[k]).toBeUndefined();

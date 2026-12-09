@@ -29,7 +29,7 @@ export function openDetail(id: string, silent?: boolean) {
   }
   const faved = state.favs.includes(id);
   const chatting = state.threads.some((t) => t.listingId === id && t.last);
-  const sold = l.status === 'sold';
+  const sold = l.status === 'sold', held = l.status === 'reserved';
   // customers (and signed-out visitors) message the store; admins answer from the Messages list instead
   const msgBtn = state.isAdmin || sold ? null
     : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageStore(id); }) }, icon('chat', 16), chatting ? 'Continue chat' : 'Message the store');
@@ -41,8 +41,9 @@ export function openDetail(id: string, silent?: boolean) {
       el('div', {}, main, thumbs),
       el('div', {},
         el('div', { class: 'price' }, money(l.price), dropped ? el('s', {}, money(l.prevPrice!)) : null),
-        el('div', { style: 'margin:6px 0' }, sold ? el('span', { class: 'tag warn' }, 'Sold') : null, el('span', { class: 'tag' }, 'Grade ' + l.condition), l.battery ? el('span', { class: 'tag' }, 'Battery ' + l.battery + '%') : null, l.unlocked ? el('span', { class: 'tag good' }, 'Unlocked') : null, l.tested ? el('span', { class: 'tag good' }, 'Tested') : null, l.box ? el('span', { class: 'tag' }, 'Box & accessories') : null, dropped ? el('span', { class: 'tag warn' }, 'Price drop') : null, l.sample ? el('span', { class: 'tag' }, 'Sample') : null),
+        el('div', { style: 'margin:6px 0' }, sold ? el('span', { class: 'tag warn' }, 'Sold') : null, held ? el('span', { class: 'tag warn' }, 'Reserved') : null, l.warranty && l.warranty !== 'No warranty' ? el('span', { class: 'tag good' }, l.warranty) : null, el('span', { class: 'tag' }, 'Grade ' + l.condition), l.battery ? el('span', { class: 'tag' }, 'Battery ' + l.battery + '%') : null, l.unlocked ? el('span', { class: 'tag good' }, 'Unlocked') : null, l.tested ? el('span', { class: 'tag good' }, 'Tested') : null, l.box ? el('span', { class: 'tag' }, 'Box & accessories') : null, dropped ? el('span', { class: 'tag warn' }, 'Price drop') : null, l.sample ? el('span', { class: 'tag' }, 'Sample') : null),
         el('dl', { class: 'specs' }, specs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
+        held ? el('div', { class: 'note', style: 'margin:4px 0 8px' }, 'On hold for another customer. Message the store to be next in line.') : null,
         l.notes ? el('div', { style: 'white-space:pre-wrap;margin:4px 0 8px' }, l.notes) : null,
         el('div', { class: 'seller', style: 'cursor:default' }, storeAvatar(40), el('div', {}, el('b', {}, 'Tech Terminal'), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, 'Sold by the store'))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
@@ -56,12 +57,24 @@ export function openDetail(id: string, silent?: boolean) {
 /** What admins can do to this phone, right where they are looking at it. */
 function adminTools(id: string) {
   const l = state.listings.find((x) => x.id === id)!;
-  return el('div', { style: 'margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Manage this phone'),
+  const priv = el('div', { class: 'privbox', style: 'display:none;margin:0 0 10px' });
+  void backend.getPrivate(id).then((p) => {
+    if (!p.imei && p.cost == null && !p.note) return;
+    const margin = p.cost != null ? l.price - p.cost : null;
+    priv.append(...[el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Team only'),
+      p.imei ? el('div', {}, 'IMEI / serial: ', el('b', {}, p.imei)) : null,
+      p.cost != null ? el('div', {}, 'Cost ', el('b', {}, money(p.cost)), margin != null ? ` · margin ${money(margin)} (${Math.round((margin / l.price) * 100)}%)` : '') : null,
+      p.note ? el('div', { style: 'white-space:pre-wrap' }, p.note) : null].filter((x): x is HTMLDivElement => !!x));
+    priv.style.display = '';
+  }).catch(() => {});
+  return el('div', { style: 'margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' }, priv, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Manage this phone'),
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       el('button', { class: 'btn sec sm', onclick: () => openSell(l) }, 'Edit'),
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on the board'); closeModal(); } }, 'Back on sale')
         : el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'sold', soldAt: Date.now() }); toast('Marked as sold'); closeModal(); } }, 'Mark sold'),
+      l.status === 'active' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'reserved' }); toast('Reserved: marked on hold'); closeModal(); } }, 'Reserve') : null,
+      l.status === 'reserved' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active' }); toast('Hold released'); closeModal(); } }, 'Release hold') : null,
       l.status !== 'sold' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, createdAt: Date.now() }); toast('Moved to the top of the board'); closeModal(); } }, 'Move to top') : null,
       confirmBtn('Remove', 'danger', async () => { await backend.remove(l); toast('Phone removed'); closeModal(); })));
 }
