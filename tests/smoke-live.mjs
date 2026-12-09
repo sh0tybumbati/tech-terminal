@@ -26,7 +26,7 @@ try {
   assert.equal(await p.locator('.modal >> text=Show contact').count(), 0, 'no contact detail to leak');
   assert.equal(await p.locator('.modal button:text-is("Report")').count(), 0, 'nothing to report');
   // messaging the store asks for an account; both sign-in methods are offered
-  await p.click('.modal >> text=Message the store');
+  await p.click('.modal >> text=Reserve this phone');
   assert.match(await p.textContent('.modal h2'), /Sign in or create an account/);
   await p.waitForSelector('.modal >> text=Continue with Google', { timeout: 10000 }); // appears once the provider lookup resolves
   assert.equal(await p.locator('.modal >> text=Continue with Facebook').count(), 0, 'Facebook stays hidden until VITE_ENABLE_FACEBOOK=1');
@@ -36,7 +36,7 @@ try {
   await p.keyboard.press('Escape');
   // regression: closing the sign-in dialog straight away must not let the late provider lookup reopen it
   await p.locator('.r:not(.empty)').first().click();
-  await p.click('.modal >> text=Message the store');
+  await p.click('.modal >> text=Reserve this phone');
   await p.keyboard.press('Escape');
   await p.waitForTimeout(2500);
   assert(!(await p.evaluate(() => document.getElementById('back').classList.contains('show'))), 'sign-in dialog stays closed');

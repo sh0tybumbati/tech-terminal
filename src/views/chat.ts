@@ -33,7 +33,7 @@ export function openInbox(silent?: boolean) {
     el('h2', {}, staff ? 'Customer messages' : 'Messages'),
     el('p', { class: 'sub' }, staff
       ? 'Every customer conversation. Anyone on the team can answer; customers see the store, not who replied.'
-      : 'Your conversations with the store. Open a phone and tap “Message the store” to ask about it.'),
+      : 'Your conversations with the store. Open a phone and tap “Reserve this phone” to ask about it.'),
     rows.length ? rows : el('div', { style: 'color:var(--mut);padding:18px 0' }, 'No conversations yet.'),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: () => openInbox(true), silent });
