@@ -1,4 +1,4 @@
-// Seed the live Supabase project with sample stock (38 placeholder phones flagged `sample`, so the store can clear them
+// Seed the live Supabase project with sample stock (42 placeholder phones flagged `sample`, so the store can clear them
 // from Manage store → Stock → "Remove all samples"). Idempotent: it first removes the previous sample phones.
 //
 // Needs the project's SECRET key, which bypasses RLS: pass it in the environment for this one run, never

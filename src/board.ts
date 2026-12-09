@@ -13,6 +13,9 @@ import { SORTS, describeSearch, filterLabels, filtersActive as filtersActiveOf, 
 // ---------- flip tiles ----------
 const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const REDUCE = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+// Rows per platform: a tall board on desktop, a little shorter once the two platforms stack on a phone.
+const narrow = window.matchMedia?.('(max-width: 900px)');
+const ROWS = () => (narrow?.matches ? 8 : 10);
 const W = [4, 18, 5, 7]; // tile widths of the year / model / size / price columns
 
 interface Tile extends HTMLDivElement { _c: string; _t: string; _h?: number }
@@ -78,7 +81,7 @@ function buildBoard() {
     const title = mkGroup(18), clock = mkGroup(5, 'amber');
     const cols = el('div', { class: 'cols' }, ['Year', 'Model', 'Size', 'PHP'].map((x, k) => el('span', { style: 'width:calc(var(--tw)*' + W[k] + ')' + (k === 3 ? ';text-align:right' : '') }, x)));
     const rows: BoardRow[] = [], wrap = el('div', { class: 'rows' });
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < ROWS(); k++) {
       const r = el('div', { class: 'r empty', onclick: () => { if (r._id) openDetail(r._id); } }) as BoardRow;
       r._id = null;
       r._g = W.map((n) => mkGroup(n));
@@ -115,7 +118,7 @@ function oneBrand(): string | null {
   return !gate.pins.length && cycleBrands().length === 1 ? cycleBrands()[0] : null;
 }
 const single = () => oneBrand() !== null;
-const nPages = (i: number) => Math.max(1, Math.ceil(countOf(gate.pn[i].brand) / (single() ? 12 : 6)));
+const nPages = (i: number) => Math.max(1, Math.ceil(countOf(gate.pn[i].brand) / (single() ? 2 * ROWS() : ROWS())));
 
 function nextBrand(i: number) {
   const order = cycleBrands(), other = gate.pn[1 - i].brand, cur = gate.pn[i].brand, start = cur ? order.indexOf(cur) : -1;
@@ -129,7 +132,7 @@ function nextBrand(i: number) {
 function syncPanels() {
   const order = cycleBrands(), now = Date.now(), one = oneBrand();
   if (one) {
-    // one brand on both platforms: platform 1 shows the first six of each page of twelve, platform 2 the next six
+    // one brand on both platforms: platform 1 shows the first half of each page, platform 2 the second half
     for (const P of gate.pn) if (P.brand !== one) { P.brand = one; P.page = 0; P.t0 = now; }
     return;
   }
@@ -156,15 +159,15 @@ function boardView(): PanelView[] {
   }
   syncPanels();
   if (searchMode()) {
-    const m = matches(), n = Math.max(1, Math.ceil(m.length / 12)), pg = gate.sp % n, sl = m.slice(pg * 12, pg * 12 + 12), h = Math.min(6, Math.ceil(sl.length / 2));
+    const m = matches(), n = Math.max(1, Math.ceil(m.length / (2 * ROWS()))), pg = gate.sp % n, sl = m.slice(pg * 2 * ROWS(), (pg + 1) * 2 * ROWS()), h = Math.min(ROWS(), Math.ceil(sl.length / 2));
     const title = gate.q ? 'Search: ' + gate.q : 'Filtered';
     const mk = (rows: Listing[], right: boolean): PanelView => ({ search: true, brand: title, rows, right, stamp: newestStamp(sl), pg: pg + 1, pages: n, total: m.length });
     return [mk(sl.slice(0, h), false), mk(sl.slice(h), true)];
   }
   const sg = single();
   return [0, 1].map((i) => {
-    const P = gate.pn[i], all = rowsOf(P.brand), pages = nPages(i), pg = (sg ? gate.pn[0].page : P.page) % pages, base = sg ? pg * 12 + (i ? 6 : 0) : pg * 6;
-    return { brand: P.brand ?? '', rows: all.slice(base, base + 6), stamp: newestStamp(all), pg: pg + 1, pages, total: all.length, right: sg && i === 1, pinned: sg ? gate.pins.length > 0 : !!gate.pins[i] };
+    const P = gate.pn[i], all = rowsOf(P.brand), pages = nPages(i), pg = (sg ? gate.pn[0].page : P.page) % pages, base = sg ? pg * 2 * ROWS() + (i ? ROWS() : 0) : pg * ROWS();
+    return { brand: P.brand ?? '', rows: all.slice(base, base + ROWS()), stamp: newestStamp(all), pg: pg + 1, pages, total: all.length, right: sg && i === 1, pinned: sg ? gate.pins.length > 0 : !!gate.pins[i] };
   });
 }
 
@@ -191,6 +194,9 @@ function announce(ids: string[]) {
   gate.pn[i].page = 0; gate.pn[i].t0 = Date.now(); gate.pn[i].hold = Date.now() + 12000;
 }
 
+// crossing the phone breakpoint changes the row count: rebuild the tiles
+narrow?.addEventListener?.('change', () => { if (panels.length) { panels.length = 0; renderBoard(); } });
+
 export function renderBoard() {
   if (!panels.length) buildBoard();
   const fresh = new Set<string>(), cur = new Set(state.listings.map((l) => l.id));
@@ -202,7 +208,7 @@ export function renderBoard() {
     const P = panels[i];
     setGroup(P.title, pn.brand, 0);
     setGroup(P.clock, hhmm(pn.stamp ? new Date(pn.stamp) : new Date()), 0, true);
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < ROWS(); k++) {
       const l = pn.rows[k], r = P.rows[k], d = 120 + k * 70;
       r._id = l ? l.id : null;
       r.classList.toggle('empty', !l);
@@ -296,7 +302,7 @@ export function tick() {
     const P = gate.pn[i], bar = panels[i].bar;
     if (shared && i === 1) { bar.style.width = panels[0].bar.style.width; return; }
     let pages: number, can: boolean;
-    if (searchMode()) { pages = Math.max(1, Math.ceil(matches().length / 12)); can = pages > 1; }
+    if (searchMode()) { pages = Math.max(1, Math.ceil(matches().length / (2 * ROWS()))); can = pages > 1; }
     else { pages = nPages(i); can = pages > 1 || (!shared && !gate.pins[i] && nextBrand(i) !== P.brand); }
     if (!can) { P.t0 = now; bar.style.width = '0'; return; }
     if (gate.paused || now < P.hold || isModalOpen()) P.t0 += 100;

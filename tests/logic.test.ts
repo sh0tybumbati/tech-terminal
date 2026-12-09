@@ -65,10 +65,10 @@ describe('what is on the board', () => {
 });
 
 describe('demo seed and catalog', () => {
-  it('seeds 38 active sample phones that all use known brands and valid grades', () => {
+  it('seeds 42 active sample phones that all use known brands and valid grades', () => {
     const rows = seedDemo();
-    expect(rows).toHaveLength(38);
-    expect(new Set(rows.map((r) => r.id)).size).toBe(38);
+    expect(rows).toHaveLength(42);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(42);
     for (const r of rows) {
       expect(BRANDS).toContain(r.brand);
       expect('ABC').toContain(r.condition);

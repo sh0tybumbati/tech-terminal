@@ -55,14 +55,15 @@ try {
   await p.waitForTimeout(1200);
   assert.match(await p.textContent('#me'), /Test/, 'profile persisted');
 
-  // one held brand fills BOTH platforms (6 + 6), then both page on together
+  // one held brand fills BOTH platforms (10 + 10 on desktop), then both page on together
   const model = (i) => p.locator(`#p${i} .r:not(.empty)`).count();
   await p.click('#gate >> text=/^Apple/');
   await p.waitForTimeout(2500);
   const listed = +/(\d+) listed/.exec(await p.textContent('#p0 .foot'))[1];
-  assert(listed > 6, 'the demo has more than six Apple phones');
-  assert.equal(await model(0), 6, 'platform 1 full');
-  assert.equal(await model(1), Math.min(6, listed - 6), 'platform 2 takes the next phones');
+  const R = 10; // rows per platform at this desktop viewport
+  assert(listed > R, 'the demo has more Apple phones than one platform holds');
+  assert.equal(await model(0), R, 'platform 1 full');
+  assert.equal(await model(1), Math.min(R, listed - R), 'platform 2 takes the next phones');
   const names = async (i) => (await p.locator(`#p${i} .r:not(.empty)`).evaluateAll((rs) => rs.map((r) => r.getAttribute('aria-label')))).join('|');
   assert.notEqual(await names(0), await names(1), 'platforms show different phones');
   assert.equal(await p.textContent('#p1 .foot'), await p.textContent('#p0 .foot'), 'both platforms report the same brand total and page');

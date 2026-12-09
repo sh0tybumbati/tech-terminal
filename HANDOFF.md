@@ -33,7 +33,7 @@ src/catalog.ts, util.ts, modal.ts, chrome.ts, types.ts, demo.ts
 src/backend/index.ts         the one line that picks the data layer
 src/backend/local.ts         demo data layer on localStorage (keys pg-*), incl. the customer/admin switch
 src/backend/supabase.ts      live data layer; mapping.ts = pure row<->UI conversions; session.ts = sign-in calls
-tools/seed.mjs               seeds 38 sample phones (`listings.sample = true`) into Supabase (needs the secret key)
+tools/seed.mjs               seeds 42 sample phones (`listings.sample = true`) into Supabase (needs the secret key)
 src/data/demo_data.json      the sample phones
 supabase/migrations/         schema + RLS + storage bucket + the store pivot (applied to the live project)
 supabase/config.jsonc        Supabase CLI config; `supabase config push` applies the auth part
