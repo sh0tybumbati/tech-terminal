@@ -44,9 +44,9 @@ export function openSignIn(next?: () => void) {
     addProvider(providers.google, 'google', 'Google');
     addProvider(providers.facebook, 'facebook', 'Facebook');
 
-    const tabs = el('div', { class: 'chips', style: 'margin:14px 0 4px' },
-      el('button', { class: 'chip' + (tab === 'code' ? ' on' : ''), style: tab === 'code' ? '' : 'background:#eef1f8;color:#2b3a6b;border-color:#c5ccdf', onclick: () => { tab = 'code'; note = ''; draw(); } }, 'Email code'),
-      el('button', { class: 'chip' + (tab === 'password' ? ' on' : ''), style: tab === 'password' ? '' : 'background:#eef1f8;color:#2b3a6b;border-color:#c5ccdf', onclick: () => { tab = 'password'; note = ''; draw(); } }, 'Password'));
+    const tabs = el('div', { class: 'tabs' },
+      el('button', { class: 'tab' + (tab === 'code' ? ' on' : ''), onclick: () => { tab = 'code'; note = ''; draw(); } }, 'Email code'),
+      el('button', { class: 'tab' + (tab === 'password' ? ' on' : ''), onclick: () => { tab = 'password'; note = ''; draw(); } }, 'Password'));
 
     let body: HTMLElement;
     if (tab === 'code' && !sentTo) {

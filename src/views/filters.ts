@@ -5,6 +5,7 @@ import { closeModal, show } from '../modal';
 import { matches, renderBoard } from '../board';
 import { openLocation } from './location';
 import { originPlace } from '../where';
+import { icon } from '../icons';
 
 export function openFilters() {
   const f = gate.f, count = el('span', {});
@@ -21,7 +22,7 @@ export function openFilters() {
   within.disabled = !origin;
   within.onchange = () => { f.within = within.value; upd(); };
   const where = el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, within,
-    el('button', { class: 'btn ghost sm', onclick: () => openLocation(openFilters) }, origin ? '📍 ' + origin.name + ' · change' : '📍 Set my area to use this'));
+    el('button', { class: 'btn ghost sm', onclick: () => openLocation(openFilters) }, icon('pin', 15), origin ? origin.name + ' · change' : 'Set my area to use this'));
   show([el('h2', {}, 'Filters'), el('p', { class: 'sub' }, 'Results show on the board, across all brands.'),
     el('label', {}, 'Brand'), sel('brand', BRANDS, 'Any brand'),
     el('label', {}, 'Price (₱)'), el('div', { class: 'rng' }, num('min', 'Min'), num('max', 'Max')),

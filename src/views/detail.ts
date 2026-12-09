@@ -11,6 +11,7 @@ import { kmLabel } from '../places';
 import { kmFrom, originPlace } from '../where';
 import { openReport } from './report';
 import { openSell } from './sell';
+import { icon } from '../icons';
 
 export function openDetail(id: string, silent?: boolean) {
   const l = state.listings.find((x) => x.id === id);
@@ -46,7 +47,7 @@ export function openDetail(id: string, silent?: boolean) {
   const msgBtn = sample
     ? el('span', { class: 'tag', title: 'Sample listings are placeholders, so there is nobody to reply.' }, 'Sample listing – can’t be messaged')
     : l.status === 'sold' ? null
-      : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageSeller(id); }) }, chatting ? '✉ Continue chat' : '✉ Message seller');
+      : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageSeller(id); }) }, icon('chat', 16), chatting ? 'Continue chat' : 'Message seller');
   const checks = [l.tested && 'Fully tested', l.unlocked && 'Unlocked', l.box && 'Box & accessories'].filter(Boolean).join(', ') || 'None claimed';
   const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Meet-up area', (sellerCity(l) || 'Ask seller') + (kmFrom(l) != null ? ' · ' + (kmFrom(l)! < 3 ? 'in your area' : kmLabel(kmFrom(l)!) + ' from ' + originPlace()!.name) : '')], ['Checks', checks], ['Posted', ago(l.createdAt)]];
   const dropped = !!l.prevPrice && l.prevPrice > l.price;
@@ -65,8 +66,8 @@ export function openDetail(id: string, silent?: boolean) {
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
           mine ? null : msgBtn,
           mine ? null : cb,
-          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, faved ? '♥ Saved' : '♡ Save'),
-          mine ? null : el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => openReport(l)) }, '⚑ Report')),
+          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save'),
+          mine ? null : el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => openReport(l)) }, icon('flag', 15), 'Report')),
         mine ? null : buyerTips(),
         mine ? el('div', { style: 'margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Manage your listing'),
           el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },

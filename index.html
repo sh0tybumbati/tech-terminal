@@ -11,21 +11,21 @@
 <body>
 <header class="top">
   <a class="brand" href="#" aria-label="Tech Terminal home">
-    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="8" fill="#1f2227"/><rect x="6" y="7" width="10" height="20" rx="2" fill="#0b0d12"/><rect x="18" y="7" width="10" height="20" rx="2" fill="#0b0d12"/><path d="M6 17h10M18 17h10" stroke="#000" stroke-width="1.5"/><text x="11" y="15.5" font-size="9" font-weight="700" fill="#f5f1e6" text-anchor="middle" font-family="monospace">T</text><text x="23" y="15.5" font-size="9" font-weight="700" fill="#e8a83a" text-anchor="middle" font-family="monospace">T</text></svg>
-    <span><b>TECH <span>TERMINAL</span></b><small>Used phones, peer to peer</small></span>
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#171a20"/><rect x="6" y="7" width="10" height="20" rx="2.2" fill="#0b0d12"/><rect x="18" y="7" width="10" height="20" rx="2.2" fill="#0b0d12"/><path d="M6 17h10M18 17h10" stroke="#000" stroke-width="1.4"/><path d="M8.6 11.6h4.8M11 11.6v9" stroke="#f5f1e6" stroke-width="1.8" stroke-linecap="round"/><path d="M20.6 11.6h4.8M23 11.6v9" stroke="#e8a83a" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <span class="wm"><b>Tech <span>Terminal</span></b><small>Used phones, peer to peer</small></span>
   </a>
   <div class="hr">
     <span class="pill" id="status"><i></i><span>Connecting…</span></span>
-    <button class="icon-btn" id="msgBtn" aria-label="Messages">✉ <span id="msgN">0</span></button>
-    <button class="icon-btn" id="favBtn" aria-label="Saved phones">♥ <span id="favN">0</span></button>
-    <button class="icon-btn" id="adminBtn" style="display:none">⚑ Moderation <span id="repN">0</span></button>
+    <button class="ibtn" id="msgBtn" aria-label="Messages" title="Messages"><span data-ic="mail"></span><span class="bdg z" id="msgN">0</span></button>
+    <button class="ibtn" id="favBtn" aria-label="Saved phones" title="Saved phones"><span data-ic="heart"></span><span class="bdg z" id="favN">0</span></button>
+    <button class="ibtn wide" id="adminBtn" style="display:none" title="Moderation"><span data-ic="shield"></span><span class="lbl">Moderation</span><span class="bdg" id="repN">0</span></button>
     <div id="me"></div>
-    <button class="btn" id="sellBtn">+ Post a phone</button>
+    <button class="btn" id="sellBtn" aria-label="Post a phone"><span data-ic="plus" data-size="17"></span><span class="lbl">Post a phone</span></button>
   </div>
 </header>
 
 <main class="wrap">
-  <div class="intro"><div><h1>Next departures</h1><p>The newest phones from sellers near you, live on the board. Tap a row for photos and details.</p></div></div>
+  <div class="intro"><div><div class="eyebrow"><i></i>Live board</div><h1>Next departures</h1><p>The newest phones from sellers near you. Tap a row for photos and details.</p></div></div>
   <div class="rods"><i></i><i></i></div>
   <div class="board" id="board">
     <div class="plat"><div class="n">1</div><div class="l">Platform</div><div class="bar"></div></div>
@@ -33,12 +33,16 @@
     <div class="panel" id="p1"></div>
     <div class="plat"><div class="n">2</div><div class="l">Platform</div><div class="bar"></div></div>
   </div>
-  <div class="gate">
-    <div class="row"><div class="chips" id="gate"></div>
-      <div class="tools"><input id="q" type="search" placeholder="Search phones…  ( / )" aria-label="Search phones"><select class="sortsel" id="sortSel" aria-label="Sort order" title="Sort order"></select><button class="fbtn" id="fBtn">⚙ Filters</button></div></div>
+  <section class="toolbar" aria-label="Search and filter">
+    <div class="srow">
+      <label class="search"><span data-ic="search"></span><input id="q" type="search" placeholder="Search phones, models, storage…" aria-label="Search phones" autocomplete="off"><kbd>/</kbd></label>
+      <label class="selwrap" title="Sort order"><span data-ic="sort" data-size="16"></span><select id="sortSel" aria-label="Sort order"></select></label>
+      <button class="ctl" id="fBtn"></button>
+    </div>
+    <div class="chips" id="gate"></div>
     <div class="fchips" id="fchips"></div>
     <div class="hint" id="hint"></div>
-  </div>
+  </section>
 </main>
 <footer>Tech Terminal is a peer-to-peer board: sellers and buyers deal directly. Meet in busy public places, check the phone (IMEI, activation lock, battery) before paying, and never send money in advance.<div class="flinks"><button class="linkbtn" data-i="safety">Safety tips</button><button class="linkbtn" data-i="terms">Terms of use</button><button class="linkbtn" data-i="privacy">Privacy notice</button></div></footer>
 

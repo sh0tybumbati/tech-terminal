@@ -18,6 +18,7 @@ republished from a Claude cloud session.
 ## 2. Repo map
 ```
 index.html, src/styles.css   page shell and styles
+src/icons.ts                  inline SVG icon set (`icon(name)`, `[data-ic]` placeholders in index.html); no emoji icons in the UI
 src/main.ts                  wiring: header buttons, keyboard, timers, start-up
 src/board.ts                 split-flap tiles, the two platforms, brand chips, cycle timer
 src/views/                   detail, sell (post/edit), profile (+review, profile form), filters, favs, report/admin, info

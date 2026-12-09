@@ -92,7 +92,7 @@ try {
   step('report filed');
   await p.click('.back', { position: { x: 5, y: 5 } }).catch(() => {});
   await p.keyboard.press('Escape');
-  await p.click('text=☆ Save this search');
+  await p.click('text=Save this search');
   await p.waitForTimeout(1200);
   assert.equal(await count('saved_searches', 'user_id', uid), 1, 'saved search row');
   step('search saved');

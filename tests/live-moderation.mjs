@@ -52,7 +52,7 @@ async function login(u) {
   await p.waitForFunction((n) => document.getElementById('me').textContent.includes(n), u.name, { timeout: 20000 });
   return p;
 }
-const tab = (p, name) => p.click(`.modal .chip:has-text("${name}")`);
+const tab = (p, name) => p.click(`.modal .tab:has-text("${name}")`);
 try {
   const pm = await login(M), pr = await login(R), ps = await login(S);
   assert.notEqual(await pm.evaluate(() => getComputedStyle(document.getElementById('adminBtn')).display), 'none', 'moderator sees the button');
@@ -63,7 +63,7 @@ try {
   await pr.fill('#q', m1);
   await pr.waitForTimeout(800);
   await pr.locator('.r:not(.empty)').first().click();
-  await pr.click('.modal >> text=⚑ Report');
+  await pr.click('.modal button:text-is("Report")');
   await pr.fill('.modal textarea', 'photos look stolen');
   await pr.click('.modal button:text-is("Send report")');
   await pr.waitForFunction(() => /Thanks/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });

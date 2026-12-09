@@ -35,7 +35,7 @@ try {
   await p.fill('#q', 'iphone 17 pro max');
   await p.waitForTimeout(800);
   assert((await p.locator('.r:not(.empty)').count()) >= 1, 'search shows rows');
-  await p.click('text=☆ Save this search');
+  await p.click('text=Save this search');
   await p.click('#favBtn');
   assert((await p.textContent('.modal')).includes('iphone 17 pro max'), 'saved search listed');
   await p.keyboard.press('Escape');

@@ -77,7 +77,7 @@ export function openAdmin(silent?: boolean) {
   const groups = groupReports(state.reports);
   const hidden = state.listings.filter((l) => state.hiddenIds.has(l.id)).sort((a, b) => b.createdAt - a.createdAt);
   const chip = (t: Tab, label: string, n: number) => el('button', {
-    class: 'chip' + (tab === t ? ' on' : ''), style: tab === t ? '' : 'background:#eef1f8;color:#2b3a6b;border-color:#c5ccdf',
+    class: 'tab' + (tab === t ? ' on' : ''),
     onclick: () => { tab = t; openAdmin(true); },
   }, label + (n ? ' ' + n : ''));
   const empty = (msg: string) => el('div', { style: 'color:var(--mut);padding:16px 0' }, msg);
@@ -97,7 +97,7 @@ export function openAdmin(silent?: boolean) {
   show([
     el('h2', {}, 'Moderation'),
     el('p', { class: 'sub' }, 'Only moderators see this. Every action is logged with your name.'),
-    el('div', { class: 'chips', style: 'margin:10px 0 4px' }, chip('reports', 'Reports', groups.length), chip('hidden', 'Hidden', hidden.length), chip('suspended', 'Suspended', state.suspended.length), chip('log', 'Activity', 0)),
+    el('div', { class: 'tabs' }, chip('reports', 'Reports', groups.length), chip('hidden', 'Hidden', hidden.length), chip('suspended', 'Suspended', state.suspended.length), chip('log', 'Activity', 0)),
     body,
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: () => openAdmin(true), silent, wide: true });

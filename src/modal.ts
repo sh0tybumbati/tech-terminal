@@ -1,4 +1,5 @@
 import { $, el, mount, type Kid } from './util';
+import { icon } from './icons';
 
 const back = $('back');
 const modal = $('modal');
@@ -16,7 +17,7 @@ export function show(kids: Kid[], opts: ShowOpts = {}) {
   const sy = modal.scrollTop;
   modal.textContent = '';
   modal.className = 'modal' + (opts.wide ? ' wide' : '');
-  mount(modal, el('button', { class: 'mx', 'aria-label': 'Close', onclick: closeModal }, '×'), kids);
+  mount(modal, el('button', { class: 'mx', 'aria-label': 'Close', onclick: closeModal }, icon('x', 16)), kids);
   back.classList.add('show');
   curLive = opts.live || null;
   if (keep) modal.scrollTop = sy;

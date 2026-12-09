@@ -9,6 +9,7 @@ import { openInfo } from './views/info';
 import { openFavs } from './views/favs';
 import { PLACES } from './places';
 import { openInbox } from './views/chat';
+import { mountIcons } from './icons';
 import { openFilters } from './views/filters';
 import { openAdmin } from './views/admin';
 import { openSell } from './views/sell';
@@ -26,6 +27,7 @@ placeList.id = 'ph-places';
 for (const p of PLACES) placeList.append(new Option(p.name));
 document.body.append(placeList);
 
+mountIcons();
 // header + footer buttons
 document.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => { b.onclick = () => openInfo(b.dataset.i!); });
 $('adminBtn').onclick = async () => { await backend.refreshReports?.(); openAdmin(); };

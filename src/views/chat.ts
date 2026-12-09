@@ -8,6 +8,7 @@ import { avatar } from '../chrome';
 import { openDetail } from './detail';
 import { openProfile } from './profile';
 import { openReport } from './report';
+import { icon } from '../icons';
 
 const drafts: Record<string, string> = {};
 
@@ -111,8 +112,8 @@ export function openThread(id: string) {
     if (key !== toolsKey) {
       toolsKey = key;
       tools.textContent = '';
-      if (!mineSell && canReview(t.sellerId)) tools.append(el('button', { class: 'btn sec sm', onclick: () => { state.viewingThread = null; openProfile(t.sellerId); } }, '★ Review this seller'));
-      if (!mineSell && l) tools.append(el('button', { class: 'btn ghost sm', onclick: () => { state.viewingThread = null; openReport(l); } }, '⚑ Report listing'));
+      if (!mineSell && canReview(t.sellerId)) tools.append(el('button', { class: 'btn sec sm', onclick: () => { state.viewingThread = null; openProfile(t.sellerId); } }, icon('star', 15), 'Review this seller'));
+      if (!mineSell && l) tools.append(el('button', { class: 'btn ghost sm', onclick: () => { state.viewingThread = null; openReport(l); } }, icon('flag', 15), 'Report listing'));
       if (!blocked) tools.append(confirmBtn('Block ' + (o?.name || 'this person'), 'ghost', async () => { try { await backend.setBlocked(otherId, true); toast('Blocked.'); } catch { toast('Could not block.'); } }));
     }
 
@@ -124,7 +125,7 @@ export function openThread(id: string) {
     head,
     el('div', { class: 'note blue', style: 'margin:6px 0 8px' }, 'Keep it safe: meet in a busy public place, check the phone before you pay, and never send money in advance. Nobody here will ask you for a code.'),
     list, foot, tools,
-    el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: () => { state.viewingThread = null; openInbox(); } }, '← All messages'), el('button', { class: 'btn', onclick: closeModal }, 'Close')),
+    el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: () => { state.viewingThread = null; openInbox(); } }, icon('back', 16), 'All messages'), el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: paint });
   paint();
   void backend.loadMessages(id).then(paint).catch(() => {});

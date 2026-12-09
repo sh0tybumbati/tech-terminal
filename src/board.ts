@@ -3,6 +3,7 @@ import { BRANDS } from './catalog';
 import { state, gate, F0, active, live, CYCLE_MS } from './state';
 import type { Filters, Listing } from './types';
 import { $, el, hhmm, money, num, toast } from './util';
+import { icon } from './icons';
 import { isModalOpen } from './modal';
 import { backend } from './backend';
 import { openDetail } from './views/detail';
@@ -246,7 +247,7 @@ function renderGate() {
   const g = $('gate');
   g.textContent = '';
   const shown = searchMode() ? [] : gate.pn.map((p) => p.brand);
-  g.append(el('button', { class: 'chip' + (gate.pins.length || searchMode() ? '' : ' on'), onclick: () => { gate.pins = []; clearSearch(); renderBoard(); } }, '⟳ Auto'));
+  g.append(el('button', { class: 'chip' + (gate.pins.length || searchMode() ? '' : ' on'), onclick: () => { gate.pins = []; clearSearch(); renderBoard(); } }, icon('refresh', 15), 'Auto'));
   BRANDS.forEach((b) => {
     const n = active().filter((l) => l.brand === b).length, pinned = gate.pins.indexOf(b);
     g.append(el('button', {
@@ -270,19 +271,19 @@ function renderGate() {
     };
   }
   ss.value = gate.f.sort;
-  ss.classList.toggle('on', gate.f.sort !== 'new');
+  ss.parentElement!.classList.toggle('on', gate.f.sort !== 'new');
   const n = filtersActive(), fb = $('fBtn');
   fb.textContent = '';
-  fb.append('⚙ Filters');
+  fb.append(icon('sliders', 17), 'Filters');
   if (n) fb.append(el('b', {}, String(n)));
-  fb.className = 'fbtn' + (n ? ' on' : '');
+  fb.className = 'ctl' + (n ? ' on' : '');
   const fc = $('fchips');
   fc.textContent = '';
   const origin = originPlace();
-  fc.append(el('button', { class: 'fchip loc', title: 'The area used for “Nearest first” and distance filters. It stays in this browser.', onclick: () => openLocation() }, origin ? '📍 ' + origin.name : '📍 Set my area'));
+  fc.append(el('button', { class: 'fchip loc', title: 'The area used for “Nearest first” and distance filters. It stays in this browser.', onclick: () => openLocation() }, icon('pin', 14), origin ? origin.name : 'Set my area'));
   filterLabels(gate.f).forEach(([t, fn]) => fc.append(el('button', { class: 'fchip', title: 'Remove filter', onclick: () => { fn(); gate.sp = 0; renderBoard(); } }, t)));
-  if (searchMode()) fc.append(el('button', { class: 'fchip save', onclick: saveCurrentSearch }, '☆ Save this search'));
-  $('hint').textContent = gate.f.sort === 'near' && !origin ? 'Pick your area (the 📍 button above) so phones can be sorted by distance.' : searchMode()
+  if (searchMode()) fc.append(el('button', { class: 'fchip save', onclick: saveCurrentSearch }, icon('bookmark', 14), 'Save this search'));
+  $('hint').textContent = gate.f.sort === 'near' && !origin ? 'Pick your area (the pin button above) so phones can be sorted by distance.' : searchMode()
     ? 'Showing matches from every brand – clear the search and filters or tap Auto to go back to cycling.'
     : gate.pins.length === 1 ? 'Holding ' + gate.pins[0] + ' on both platforms – they fill together, then page on to the next phones. Tap the brand again or Auto to release.'
     : gate.pins.length ? 'Holding ' + gate.pins.join(' & ') + ' – paging through all their posts. Tap a brand again or Auto to release.'

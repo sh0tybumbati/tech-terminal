@@ -4,6 +4,7 @@ import { el, lsSet, toast } from '../util';
 import { closeModal, show } from '../modal';
 import { findPlace, nearestPlace, type Place } from '../places';
 import { originPlace } from '../where';
+import { icon } from '../icons';
 
 export function openLocation(after: () => void = closeModal) {
   const input = el('input', { list: 'ph-places', placeholder: 'Start typing a city, e.g. Makati', value: gate.f.near || originPlace()?.name || '', autocomplete: 'off', 'aria-label': 'Your city' });
@@ -26,7 +27,9 @@ export function openLocation(after: () => void = closeModal) {
     after();
   };
   input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
-  const gps = el('button', { class: 'btn sec sm' }, '📍 Use my location');
+  const gpsLabel = () => gps.replaceChildren(icon('locate', 16), 'Use my location');
+  const gps = el('button', { class: 'btn sec sm' });
+  gpsLabel();
   gps.onclick = () => {
     err.textContent = '';
     if (!navigator.geolocation) { err.textContent = 'This browser can’t share a location. Type your city instead.'; return; }
@@ -39,7 +42,7 @@ export function openLocation(after: () => void = closeModal) {
         toast('Using ' + p.name + ', the nearest city to you. Your exact position isn’t stored or sent anywhere.');
         after();
       },
-      (e) => { gps.disabled = false; gps.textContent = '📍 Use my location'; err.textContent = e.code === 1 ? 'Location permission was denied. You can type your city instead.' : 'Couldn’t get your location. Type your city instead.'; },
+      (e) => { gps.disabled = false; gpsLabel(); err.textContent = e.code === 1 ? 'Location permission was denied. You can type your city instead.' : 'Couldn’t get your location. Type your city instead.'; },
       { timeout: 10000, maximumAge: 600000 });
   };
   const mine = findPlace(myProfile()?.city);

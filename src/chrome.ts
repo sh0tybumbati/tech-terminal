@@ -29,7 +29,7 @@ export function updateMe() {
   const m = $('me');
   m.textContent = '';
   const p = myProfile();
-  if (p) m.append(el('button', { class: 'who', onclick: () => openProfile(state.myId), title: 'Your profile' }, avatar(p, 30), p.name));
+  if (p) m.append(el('button', { class: 'who', onclick: () => openProfile(state.myId), title: 'Your profile' }, avatar(p, 32), el('span', { class: 'wn' }, p.name)));
   else if (!state.user) m.append(el('button', { class: 'btn ghost sm', onclick: () => openSignIn() }, 'Sign in'));
   else m.append(el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => {}) }, state.mode === 'live' ? 'Finish profile' : 'Sign up'));
 }
@@ -38,15 +38,17 @@ export function updateMe() {
 export function updateAdmin() {
   $('adminBtn').style.display = state.isAdmin ? '' : 'none';
   $('repN').textContent = String(state.reports.length);
+  $('repN').classList.toggle('z', !state.reports.length);
 }
 
-export const updateFavBadge = () => { $('favN').textContent = String(state.favs.length); };
+export const updateFavBadge = () => { const n = state.favs.length; $('favN').textContent = String(n); $('favN').classList.toggle('z', !n); $('favBtn').classList.toggle('has', n > 0); };
 
 const BASE_TITLE = document.title;
 /** Unread message count on the header button and in the browser tab title. */
 export function updateMsgBadge() {
   const n = unreadTotal();
   $('msgN').textContent = String(n);
+  $('msgN').classList.toggle('z', !n);
   $('msgBtn').classList.toggle('has', n > 0);
   document.title = (n ? '(' + n + ') ' : '') + BASE_TITLE;
 }
