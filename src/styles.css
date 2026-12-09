@@ -15,9 +15,9 @@ html{scroll-behavior:smooth}
 body{margin:0;color:var(--on);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;background:#060813;min-height:100vh}
 /* the concourse behind everything: a blurred airport terminal the sign hangs in */
 .terminal{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:#060813}
-.tphoto{position:absolute;left:0;right:0;top:-6vh;height:112vh;background:#060813 url(/terminal.webp) center 30%/cover no-repeat;transform:translate3d(0,calc(var(--py,0)*-1px),0);will-change:transform}
+.tphoto{position:absolute;left:0;right:0;top:-6vh;height:112vh;background:#060813 url(/terminal.webp) center 35%/cover no-repeat;transform:translate3d(0,calc(var(--py,0)*-1px),0);will-change:transform}
 /* the blur sits on top of the photo (so the sharp plane never shows), then a dark blue wash keeps the glass text legible */
-.tblur{position:absolute;inset:0;backdrop-filter:blur(9px) saturate(1.1);-webkit-backdrop-filter:blur(9px) saturate(1.1);background:linear-gradient(180deg,#060a1c99 0%,#060a1c70 38%,#060a1cb8 100%)}
+.tblur{position:absolute;inset:0;backdrop-filter:blur(9px) saturate(1.1);-webkit-backdrop-filter:blur(9px) saturate(1.1);background:linear-gradient(180deg,#0a1230a8 0%,#0a123070 38%,#0a1230c0 100%)}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--brand2);outline-offset:2px}
 .ic{display:block;flex:none}

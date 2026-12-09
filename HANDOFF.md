@@ -142,4 +142,4 @@ Payments (GCash/Maya/PayMongo – needs a business account + legal review), IMEI
 
 
 ## Background photo
-`public/terminal.webp` is a 1941 photo of the Washington National Airport terminal (Library of Congress, FSA/OWI collection, public domain, no credit required; via Wikimedia Commons "Terminal waiting room Washington National Airport 1941 LOC fsa.8a36209.jpg"). It was cropped, tinted blue and compressed. The page blurs it with `.tblur` (backdrop-filter, in `src/styles.css`); change the blur strength or the dark wash there. To swap the photo, replace the file (keep it under about 150 KB).
+`public/terminal.webp` is "Nearly empty international departures area at PEK amid the COVID-19 pandemic" from Wikimedia Commons, released CC0 (no credit required). It was resized to 1900 px, lightly brightened and compressed (about 215 KB). The page blurs it with `.tblur` (backdrop-filter, in `src/styles.css`); change the blur strength or the dark blue wash there. To swap the photo, replace the file and keep it under about 250 KB.
