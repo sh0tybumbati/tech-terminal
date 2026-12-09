@@ -107,9 +107,18 @@ try {
   assert.equal(await p.textContent('#msgN'), '1', 'the customer message is unread for the store');
   await p.click('#msgBtn');
   assert.match(await p.textContent('.modal'), /Test/, 'admin inbox names the customer');
+  assert.match(await p.textContent('.modal .tabs'), /Unread \(1\)/, 'the inbox can show just the unread');
+  await p.click('.modal .tab:has-text("Unread")');
+  assert.equal(await p.locator('.modal .chatrow').count(), 1);
+  await p.click('.modal .tab:has-text("All")');
   await p.click('.modal .chatrow');
   await p.waitForSelector('.modal .bub >> text=Is this still available?');
   assert.match(await p.textContent('.modal'), /Contact: viber 0917 000/, 'staff see how to reach the customer');
+  // quick replies fill in the customer's name and the phone, and can be edited before sending
+  await p.click('.modal .qchip:text-is("Hold it")');
+  assert.match(await p.inputValue('.modal textarea'), /I can hold the .+ for you for 24 hours/, 'the quick reply names the phone');
+  await p.click('.modal .qchip:text-is("Still available")');
+  assert.match(await p.inputValue('.modal textarea'), /Hi Test! Yes, the .+ is still available/, 'and the customer');
   await p.fill('.modal textarea', 'Yes, come by today.');
   await p.click('.modal button:text-is("Send")');
   await p.waitForSelector('.modal .bub.me >> text=Yes, come by today.');
@@ -125,6 +134,33 @@ try {
   await p.click('#adminBtn');
   assert.match(await p.textContent('.modal'), /45,678/, 'new phone is in the stock list');
   assert.match(await p.textContent('.modal'), /sample phones are still in the stock/, 'offers to clear the sample stock');
+  // the stats strip, bulk actions, Add similar and the CSV export
+  assert.match(await p.textContent('.modal .stats'), /For sale/); assert.match(await p.textContent('.modal .stats'), /Potential margin/);
+  await p.locator('.modal .prow input.sel').nth(0).check(); await p.locator('.modal .prow input.sel').nth(1).check();
+  assert.match(await p.textContent('.modal .bulkbar'), /2 selected/);
+  await p.click('.modal .bulkbar button:text-is("Put on hold")');
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('.modal .prow:has-text("reserved")').count(), 2, 'two phones put on hold in one go');
+  assert.equal(await p.locator('.modal .bulkbar:visible').count(), 0, 'the selection clears afterwards');
+  await p.locator('.modal .prow input.sel').nth(0).check(); await p.locator('.modal .prow input.sel').nth(1).check();
+  await p.click('.modal .bulkbar button:text-is("Release hold")');
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('.modal .prow:has-text("reserved")').count(), 0);
+  await p.check('.modal input[aria-label="Select all shown phones"]');
+  assert.match(await p.textContent('.modal .bulkbar'), /\d+ selected/);
+  await p.click('.modal .bulkbar button:text-is("Clear")');
+  const dl = p.waitForEvent('download');
+  await p.click('.modal button:text-is("Export CSV")');
+  const file = await dl;
+  const csv = await (await import('node:fs/promises')).readFile(await file.path(), 'utf8');
+  assert.match(csv, /IMEI \/ serial/); assert((csv.match(/\r\n/g) ?? []).length > 20, 'one row per phone');
+  assert.match(file.suggestedFilename(), /^tech-terminal-stock-\d{4}-\d{2}-\d{2}\.csv$/);
+  await p.locator('.modal .prow').first().click();
+  await p.click('.modal button:text-is("Add similar")');
+  assert.match(await p.textContent('.modal'), /Copied from the/);
+  assert((await p.inputValue('input[placeholder="e.g. 32000"]')).length > 0, 'the price is copied');
+  await p.keyboard.press('Escape');
+  await p.click('#adminBtn');
   // search filters in place, keeps focus, and sort reorders
   const total = await p.locator('.modal .prow').count();
   await p.click('#stockQ'); await p.keyboard.type('galaxy');

@@ -74,6 +74,8 @@ export interface Backend {
   /** IMEI, cost and an internal note: admins only (a separate table the database hides from everyone else). */
   getPrivate(id: string): Promise<PrivateInfo>;
   savePrivate(id: string, p: PrivateInfo): Promise<void>;
+  /** Every phone's private details at once (stats and the CSV export). */
+  privateAll(): Promise<Record<string, PrivateInfo>>;
   // customers
   saveProfile(p: Profile): Promise<void>;
   saveFavs(ids: string[]): Promise<void>;

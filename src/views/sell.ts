@@ -27,7 +27,8 @@ function shrink(file: File): Promise<string> {
   });
 }
 
-export function openSell(existing?: Listing) {
+/** Add or edit a phone. `template` pre-fills a NEW phone from an existing one ("Add similar"): everything but photos, IMEI and the sale state. */
+export function openSell(existing?: Listing, template?: Listing) {
   const edit = !!existing;
   if (!state.isAdmin) { toast('Only store admins can change the stock.'); return; }
   const field = (label: string, node: Node) => el('div', {}, el('label', {}, label), node);
@@ -97,20 +98,21 @@ export function openSell(existing?: Listing) {
   [f.other, f.year, f.price, f.storage].forEach((x) => x.addEventListener('input', updatePrev));
   if (gate.pins[0] && !edit) f.brand.value = gate.pins[0];
   fillModels();
-  if (existing) {
-    f.brand.value = existing.brand;
+  const src = existing ?? template;
+  if (src) {
+    f.brand.value = src.brand;
     fillModels();
-    const idx = CAT[existing.brand].findIndex((x) => x.n === existing.model);
-    if (existing.brand !== 'Other') f.model.value = idx >= 0 ? String(idx) : 'other';
+    const idx = CAT[src.brand].findIndex((x) => x.n === src.model);
+    if (src.brand !== 'Other') f.model.value = idx >= 0 ? String(idx) : 'other';
     fillStorage();
-    if (existing.brand === 'Other' || idx < 0) f.other.value = existing.model;
-    f.other.style.display = existing.brand === 'Other' || idx < 0 ? '' : 'none';
-    f.year.value = String(existing.year); f.storage.value = existing.storage; f.cond.value = existing.condition; f.battery.value = existing.battery ? String(existing.battery) : ''; f.color.value = existing.color || '';
-    f.price.value = String(existing.price); f.notes.value = existing.notes || '';
-    f.warranty.value = existing.warranty || '';
-    backend.getPrivate(existing.id).then((p) => { f.imei.value = p.imei || ''; f.cost.value = p.cost != null ? String(p.cost) : ''; f.pnote.value = p.note || ''; }).catch(() => {});
-    f.tested.checked = !!existing.tested; f.unlocked.checked = !!existing.unlocked; f.box.checked = !!existing.box;
-    if ((existing.np ?? 0) > 0) backend.getPhotos(existing.id).then((a) => { if (!imgsChanged) { imgs = a.slice(); paintThumbs(); } }).catch(() => {});
+    if (src.brand === 'Other' || idx < 0) f.other.value = src.model;
+    f.other.style.display = src.brand === 'Other' || idx < 0 ? '' : 'none';
+    f.year.value = String(src.year); f.storage.value = src.storage; f.cond.value = src.condition; f.battery.value = src.battery ? String(src.battery) : ''; f.color.value = src.color || '';
+    f.price.value = String(src.price); f.notes.value = src.notes || '';
+    f.warranty.value = src.warranty || '';
+    if (existing) backend.getPrivate(existing.id).then((p) => { f.imei.value = p.imei || ''; f.cost.value = p.cost != null ? String(p.cost) : ''; f.pnote.value = p.note || ''; }).catch(() => {});
+    f.tested.checked = !!src.tested; f.unlocked.checked = !!src.unlocked; f.box.checked = !!src.box;
+    if (existing && (existing.np ?? 0) > 0) backend.getPhotos(existing.id).then((a) => { if (!imgsChanged) { imgs = a.slice(); paintThumbs(); } }).catch(() => {});
     updatePrev();
   }
   const submit = el('button', {
@@ -139,7 +141,7 @@ export function openSell(existing?: Listing) {
       } catch (e) { submit.disabled = false; err.textContent = e instanceof Error && e.message ? e.message : 'Could not save – please try again.'; }
     },
   }, edit ? 'Save changes' : 'Add to the board');
-  show([el('h2', {}, edit ? 'Edit phone' : 'Add a phone'), el('p', { class: 'sub' }, edit ? 'Lower the price and it gets a “Price drop” badge.' : 'It goes on the board straight away, for every admin to manage.'),
+  show([el('h2', {}, edit ? 'Edit phone' : 'Add a phone'), el('p', { class: 'sub' }, edit ? 'Lower the price and it gets a “Price drop” badge.' : template ? 'Copied from the ' + template.brand + ' ' + template.model + ': change what differs (colour, battery, price), then add its photos and IMEI.' : 'It goes on the board straight away, for every admin to manage.'),
     el('div', { class: 'grid2' }, field('Brand', f.brand), field('Model', el('div', {}, f.model, f.other))),
     el('div', { class: 'grid2' }, field('Release year', f.year), field('Storage', f.storage)),
     el('div', { class: 'grid2' }, field('Condition', f.cond), field('Battery health % (optional)', f.battery)),

@@ -210,6 +210,10 @@ export const supabaseBackend: Backend = {
     const r = must(await db().from('listing_private').select('imei,cost,note').eq('listing_id', listingId).maybeSingle()) as { imei: string | null; cost: number | null; note: string | null } | null;
     return r ? { imei: r.imei ?? undefined, cost: r.cost ?? undefined, note: r.note ?? undefined } : {};
   },
+  async privateAll() {
+    const rows = must(await db().from('listing_private').select('listing_id,imei,cost,note')) as { listing_id: string; imei: string | null; cost: number | null; note: string | null }[];
+    return Object.fromEntries(rows.map((r) => [r.listing_id, { imei: r.imei ?? undefined, cost: r.cost ?? undefined, note: r.note ?? undefined }]));
+  },
   async savePrivate(listingId, p) {
     if (!p.imei && p.cost == null && !p.note) { must(await db().from('listing_private').delete().eq('listing_id', listingId)); return; }
     must(await db().from('listing_private').upsert({ listing_id: listingId, imei: p.imei || null, cost: p.cost ?? null, note: p.note || null, updated_at: new Date().toISOString() }));

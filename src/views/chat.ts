@@ -2,14 +2,31 @@
 // every admin sees all of them and answers as the store, so customers never learn which admin replied.
 import { state, isMine } from '../state';
 import type { Message, Thread } from '../types';
-import { ago, el, hhmm, money, toast } from '../util';
+import { ago, el, hhmm, lsGet, lsSet, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, show } from '../modal';
 import { avatar, storeAvatar } from '../chrome';
 import { openDetail } from './detail';
 import { icon } from '../icons';
+import { DEFAULT_QUICK, fillQuick, parseQuick } from '../quick';
 
 const drafts: Record<string, string> = {};
+let unreadOnly = false;
+
+// ----- quick replies (admins): saved in this browser; {name} {phone} {price} {battery} are filled in from the conversation -----
+const QUICK_KEY = 'pg-quick';
+export const getQuick = () => { const q = lsGet<[string, string][]>(QUICK_KEY, []); return q.length ? q : DEFAULT_QUICK; };
+function editQuick(back: () => void) {
+  const ta = el('textarea', { rows: 10, 'aria-label': 'Quick replies' });
+  ta.value = getQuick().map(([a, b]) => a + ' | ' + b).join('\n');
+  show([el('h2', { style: 'padding-right:34px' }, 'Quick replies'),
+    el('p', { class: 'sub' }, 'One per line: Label | message. Use {name}, {phone}, {price} and {battery}; they are filled in for each customer. Saved on this device.'),
+    ta,
+    el('div', { class: 'acts', style: 'justify-content:space-between' },
+      el('button', { class: 'linkbtn', onclick: () => { lsSet(QUICK_KEY, []); toast('Back to the standard replies.'); back(); } }, 'Reset to standard'),
+      el('div', { style: 'display:flex;gap:8px' }, el('button', { class: 'btn ghost', onclick: back }, 'Cancel'),
+        el('button', { class: 'btn', onclick: () => { const q = parseQuick(ta.value); if (!q.length) { toast('Add at least one line like: Label | message'); return; } lsSet(QUICK_KEY, q); toast('Quick replies saved.'); back(); } }, 'Save')))]);
+}
 
 const listingOf = (t: Thread) => state.listings.find((l) => l.id === t.listingId);
 const title = (t: Thread) => { const l = listingOf(t); return l ? l.brand + ' ' + l.model : 'A phone that is no longer listed'; };
@@ -18,7 +35,10 @@ const customerName = (t: Thread) => state.profiles[t.customerId]?.name || 'A cus
 export function openInbox(silent?: boolean) {
   state.viewingThread = null;
   const staff = state.isAdmin;
-  const threads = state.threads.filter((t) => t.last); // a conversation nobody has written in yet is not shown
+  const talking = state.threads.filter((t) => t.last); // a conversation nobody has written in yet is not shown
+  const nUnread = talking.filter((t) => t.unread).length;
+  if (!nUnread) unreadOnly = false;
+  const threads = unreadOnly ? talking.filter((t) => t.unread) : talking;
   const rows = threads.map((t) => {
     const who = staff ? customerName(t) : 'Tech Terminal';
     return el('div', { class: 'prow chatrow' + (t.unread ? ' unread' : ''), role: 'button', tabindex: '0', onclick: () => openThread(t.id) },
@@ -34,6 +54,9 @@ export function openInbox(silent?: boolean) {
     el('p', { class: 'sub' }, staff
       ? 'Every customer conversation. Anyone on the team can answer; customers see the store, not who replied.'
       : 'Your conversations with the store. Open a phone and tap “Reserve this phone” to ask about it.'),
+    nUnread ? el('div', { class: 'tabs', style: 'margin-top:4px' },
+      el('button', { class: 'tab' + (unreadOnly ? '' : ' on'), onclick: () => { unreadOnly = false; openInbox(true); } }, `All (${talking.length})`),
+      el('button', { class: 'tab' + (unreadOnly ? ' on' : ''), onclick: () => { unreadOnly = true; openInbox(true); } }, `Unread (${nUnread})`)) : null,
     rows.length ? rows : el('div', { style: 'color:var(--mut);padding:18px 0' }, 'No conversations yet.'),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: () => openInbox(true), silent });
@@ -102,7 +125,25 @@ export function openThread(id: string) {
     if (firstPaint || nearBottom) list.scrollTop = list.scrollHeight;
 
     // the composer is built once, so typing and focus survive live updates
-    if (!composerMounted) { composerMounted = true; foot.append(el('div', { class: 'composer' }, input, sendBtn), err); }
+    if (!composerMounted) {
+      composerMounted = true;
+      if (staff) {
+        const quick = el('div', { class: 'qrow' });
+        const drawQuick = () => {
+          quick.textContent = '';
+          for (const [label, text] of getQuick()) quick.append(el('button', { class: 'qchip', title: text, onclick: () => {
+            const th = state.threads.find((x) => x.id === id), ph = th ? listingOf(th) : undefined;
+            const msg = fillQuick(text, { name: (customerName(th ?? first).split(/\s+/)[0]) || 'there', phone: ph ? ph.brand + ' ' + ph.model + (ph.storage ? ' ' + ph.storage : '') : 'phone', price: ph ? money(ph.price) : 'the listed price', battery: ph?.battery ? ph.battery + '%' : 'good' });
+            input.value = input.value.trim() ? input.value.replace(/\s+$/, '') + '\n' + msg : msg;
+            drafts[id] = input.value; input.focus();
+          } }, label));
+          quick.append(el('button', { class: 'linkbtn', style: 'font-size:12.5px;margin-left:4px', onclick: () => editQuick(() => openThread(id)) }, 'Edit'));
+        };
+        drawQuick();
+        foot.append(quick);
+      }
+      foot.append(el('div', { class: 'composer' }, input, sendBtn), err);
+    }
 
     if (firstPaint) firstPaint = false;
     const theirs = msgs.some((m) => !isMine(m) && !m.read);

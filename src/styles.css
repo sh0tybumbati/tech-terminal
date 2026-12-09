@@ -320,3 +320,18 @@ header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--
 .lbx{top:16px;right:16px}.lbn{top:50%;transform:translateY(-50%)}.lbn.l{left:14px}.lbn.r{right:14px}
 .lbc{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#cfd6f5;font-size:13px;letter-spacing:.5px}
 @media(max-width:640px){.lb .lbs{padding:0 6px}.lbn{top:auto;bottom:14px;transform:none}.lbn.l{left:22%}.lbn.r{right:22%}}
+
+/* ===== Manage store: stats, bulk select ===== */
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:8px 0 4px}
+.stat{background:#f4f6fc;border:1px solid var(--line);border-radius:12px;padding:8px 11px;min-width:0}
+.stat small{display:block;color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.3px}.stat b{display:block;font-size:17px;color:var(--ink);letter-spacing:-.2px}
+.stat .sub2{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bulkbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#eaf0ff;border:1px solid #c4d3ff;border-radius:12px;padding:8px 12px;margin:6px 0 2px}
+.prow input.sel,.selall input{width:18px;height:18px;flex:none;accent-color:var(--brand2);padding:0}
+.selall{display:flex;align-items:center;margin:0;padding:0 4px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.qrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 6px}
+.qchip{border:1px solid var(--line2);background:#fff;border-radius:99px;padding:5px 12px;font:600 12.5px/1.2 inherit;font-family:inherit;color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s}
+.qchip:hover{border-color:var(--brand2);background:#f4f7ff}
+.pgrid .prow{justify-content:flex-start}.pgrid .prow .m{flex:1}.pgrid .prow .a{margin-left:auto}

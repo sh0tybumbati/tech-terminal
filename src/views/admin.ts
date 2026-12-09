@@ -1,5 +1,6 @@
 // Store admin: one shared stock list and the team. Customer conversations live in the Messages list.
-import type { ActivityEntry, Listing, TeamMember } from '../types';
+import type { ActivityEntry, Listing, PrivateInfo, Slip, TeamMember } from '../types';
+import { downloadText, stockCsv } from '../csv';
 import { state } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
@@ -8,7 +9,6 @@ import { openDetail } from './detail';
 import { openSell } from './sell';
 import { openSale } from './sale';
 import { openPass, passDate } from './pass';
-import type { Slip } from '../types';
 import { icon } from '../icons';
 
 type Tab = 'stock' | 'passes' | 'team' | 'activity';
@@ -24,7 +24,7 @@ let slips: Slip[] | null = null;
 
 export function openAdmin(silent?: boolean) {
   if (!state.isAdmin) { closeModal(); return; }
-  if (!silent) tab = 'stock'; // opening it from the header always starts on the stock list
+  if (!silent) { tab = 'stock'; privAll = null; salesSlips = null; selected.clear(); } // opening it from the header always starts fresh on the stock list
   const ae = document.activeElement as HTMLInputElement | null;
   const refocus = silent && ae?.id === 'stockQ' ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
   const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
@@ -41,6 +41,35 @@ export function openAdmin(silent?: boolean) {
   if (refocus) { const q = document.getElementById('stockQ') as HTMLInputElement | null; q?.focus(); q?.setSelectionRange(refocus[0], refocus[1]); }
 }
 
+// Private details and recent sales feed the stats strip and the CSV export; loaded once per opening of the dialog.
+let privAll: Record<string, PrivateInfo> | null = null;
+let salesSlips: Slip[] | null = null;
+const selected = new Set<string>(); // bulk selection survives live refreshes
+
+const peso = (n: number) => money(Math.round(n));
+function statsStrip(): HTMLElement {
+  const box = el('div', { class: 'stats' });
+  const paint = () => {
+    const all = state.listings, sale = all.filter((l) => l.status === 'active'), held = all.filter((l) => l.status === 'reserved'), sold = all.filter((l) => l.status === 'sold');
+    const unsold = [...sale, ...held];
+    const withCost = privAll ? unsold.filter((l) => privAll![l.id]?.cost != null) : [];
+    const margin = withCost.reduce((s, l) => s + (l.price - privAll![l.id].cost!), 0);
+    const recent = (salesSlips ?? []).filter((s) => s.soldAt > Date.now() - 30 * 86400000);
+    const tile = (label: string, value: string, sub?: string) => el('div', { class: 'stat' }, el('small', {}, label), el('b', {}, value), sub ? el('small', { class: 'sub2' }, sub) : null);
+    box.textContent = '';
+    box.append(
+      tile('For sale', String(sale.length), peso(sale.reduce((s, l) => s + l.price, 0)) + ' on the board'),
+      tile('On hold', String(held.length), held.length ? peso(held.reduce((s, l) => s + l.price, 0)) : 'none'),
+      tile('Sold', String(sold.length), 'still listed here'),
+      tile('Potential margin', privAll ? peso(margin) : '…', privAll ? `${withCost.length} phone${withCost.length === 1 ? '' : 's'} with a cost` : undefined),
+      tile('Sales, 30 days', salesSlips ? String(recent.length) : '…', salesSlips ? peso(recent.reduce((s, x) => s + (x.price ?? 0), 0)) + ' (with passes)' : undefined));
+  };
+  paint();
+  if (!privAll) void backend.privateAll().then((p) => { privAll = p; paint(); }).catch(() => { privAll = {}; paint(); });
+  if (!salesSlips) void backend.slips().then((s) => { salesSlips = s; paint(); }).catch(() => { salesSlips = []; paint(); });
+  return box;
+}
+
 function stockTab() {
   const cmp: Record<StockSort, (a: Listing, b: Listing) => number> = {
     new: (a, b) => b.createdAt - a.createdAt, old: (a, b) => a.createdAt - b.createdAt,
@@ -48,6 +77,7 @@ function stockTab() {
     name: (a, b) => (a.brand + a.model).localeCompare(b.brand + b.model) || b.createdAt - a.createdAt,
   };
   const all = state.listings.slice().sort(cmp[stockSort]);
+  for (const id of selected) if (!all.some((l) => l.id === id)) selected.delete(id);
   const shown = all.filter((l) => (stockView === 'all' ? true : stockView === 'sold' ? l.status === 'sold' : l.status !== 'sold'));
   const samples = all.filter((l) => l.sample);
   const sel = el('select', { 'aria-label': 'Show' }, [['all', `All (${all.length})`], ['sale', `For sale (${all.filter((l) => l.status !== 'sold').length})`], ['sold', `Sold (${all.filter((l) => l.status === 'sold').length})`]].map(([v, t]) => el('option', { value: v }, t)));
@@ -59,24 +89,65 @@ function stockTab() {
   // search filters the rows in place (no redraw), so typing never loses focus
   const q = el('input', { id: 'stockQ', type: 'search', placeholder: 'Search the stock…', 'aria-label': 'Search the stock', autocomplete: 'off', value: stockQ });
   const none = el('div', { class: 'empty-s', style: 'display:none' }, 'No phone matches that search.');
+  const rowsVisible = () => [...document.querySelectorAll<HTMLElement>('#modal .pgrid .prow')].filter((r) => r.style.display !== 'none');
   const applyQ = () => {
     const words = stockQ.toLowerCase().split(/\s+/).filter(Boolean);
     let n = 0;
     document.querySelectorAll<HTMLElement>('#modal .pgrid .prow').forEach((r) => { const ok = words.every((w) => (r.dataset.t || '').includes(w)); r.style.display = ok ? '' : 'none'; if (ok) n++; });
     none.style.display = words.length && !n ? '' : 'none';
+    syncBar();
   };
   q.oninput = () => { stockQ = q.value; applyQ(); };
+
+  // ----- bulk actions -----
+  const bar = el('div', { class: 'bulkbar', style: 'display:none' });
+  const allBox = el('input', { type: 'checkbox', 'aria-label': 'Select all shown phones' }) as HTMLInputElement;
+  allBox.onchange = () => { rowsVisible().forEach((r) => { if (allBox.checked) selected.add(r.dataset.id!); else selected.delete(r.dataset.id!); (r.querySelector('input.sel') as HTMLInputElement).checked = allBox.checked; }); syncBar(); };
+  const bulk = (label: string, fn: (l: Listing) => Promise<void>, done: string) => el('button', { class: 'btn sec sm', onclick: async () => {
+    const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x);
+    for (const l of ls) await fn(l);
+    selected.clear(); toast(`${ls.length} phone${ls.length === 1 ? '' : 's'} ${done}.`); openAdmin(true);
+  } }, label);
+  function syncBar() {
+    const n = selected.size;
+    bar.style.display = n ? '' : 'none';
+    bar.textContent = '';
+    if (n) bar.append(el('b', {}, `${n} selected`),
+      bulk('Put on hold', (l) => backend.save({ ...l, status: 'reserved' }), 'put on hold'),
+      bulk('Release hold', (l) => backend.save({ ...l, status: 'active' }), 'back on sale'),
+      bulk('Mark sold (no pass)', (l) => backend.save({ ...l, status: 'sold', soldAt: Date.now() }), 'marked sold'),
+      confirmBtn('Remove', 'danger', async () => { const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x); for (const l of ls) await backend.remove(l); selected.clear(); toast(`${ls.length} removed.`); openAdmin(true); }),
+      el('button', { class: 'linkbtn', onclick: () => { selected.clear(); openAdmin(true); } }, 'Clear'));
+    const vis = rowsVisible();
+    allBox.checked = vis.length > 0 && vis.every((r) => selected.has(r.dataset.id!));
+  }
+
+  const row = (l: Listing) => {
+    const cb = el('input', { type: 'checkbox', class: 'sel', 'aria-label': 'Select ' + l.brand + ' ' + l.model }) as HTMLInputElement;
+    cb.checked = selected.has(l.id);
+    cb.onclick = (e) => e.stopPropagation();
+    cb.onchange = () => { if (cb.checked) selected.add(l.id); else selected.delete(l.id); syncBar(); };
+    return el('div', { class: 'prow', 'data-id': l.id, 'data-t': [l.brand, l.model, l.storage, l.color, l.condition, l.status === 'sold' ? 'sold' : l.status === 'reserved' ? 'reserved' : '', l.sample ? 'sample' : '', String(l.price)].join(' ').toLowerCase(), onclick: () => openDetail(l.id) },
+      cb,
+      el('div', { class: 'm' }, el('b', {}, l.brand + ' ' + l.model + ' · ' + l.storage), el('small', {}, money(l.price) + ' · ' + ago(l.createdAt) + (l.status === 'sold' ? ' · sold' : l.status === 'reserved' ? ' · reserved' : '') + (l.sample ? ' · sample' : ''))),
+      el('div', { class: 'a' },
+        el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSell(l); } }, 'Edit'),
+        l.status === 'sold'
+          ? el('button', { class: 'btn sec sm', onclick: async (e: Event) => { e.stopPropagation(); await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on sale'); } }, 'Relist')
+          : el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSale(l); } }, 'Sold')));
+  };
+  const exportBtn = el('button', { class: 'btn ghost sm', style: 'white-space:nowrap', onclick: async () => {
+    exportBtn.disabled = true;
+    try { downloadText(`tech-terminal-stock-${new Date().toISOString().slice(0, 10)}.csv`, stockCsv(state.listings, privAll ?? await backend.privateAll())); toast('Stock exported.'); }
+    catch (e) { toast((e as Error).message); }
+    exportBtn.disabled = false;
+  } }, 'Export CSV');
   queueMicrotask(applyQ);
-  const row = (l: Listing) => el('div', { class: 'prow', 'data-t': [l.brand, l.model, l.storage, l.color, l.condition, l.status === 'sold' ? 'sold' : l.status === 'reserved' ? 'reserved' : '', l.sample ? 'sample' : '', String(l.price)].join(' ').toLowerCase(), onclick: () => openDetail(l.id) },
-    el('div', { class: 'm' }, el('b', {}, l.brand + ' ' + l.model + ' · ' + l.storage), el('small', {}, money(l.price) + ' · ' + ago(l.createdAt) + (l.status === 'sold' ? ' · sold' : l.status === 'reserved' ? ' · reserved' : '') + (l.sample ? ' · sample' : ''))),
-    el('div', { class: 'a' },
-      el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSell(l); } }, 'Edit'),
-      l.status === 'sold'
-        ? el('button', { class: 'btn sec sm', onclick: async (e: Event) => { e.stopPropagation(); await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on sale'); } }, 'Relist')
-        : el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSale(l); } }, 'Sold')));
   return el('div', { class: 'fitbox' },
-    el('div', { class: 'stoolbar' }, el('div', { class: 'sq' }, q), el('div', {}, sel), el('div', {}, sortSel),
+    statsStrip(),
+    el('div', { class: 'stoolbar' }, el('label', { class: 'selall', title: 'Select all shown' }, allBox), el('div', { class: 'sq' }, q), el('div', {}, sel), el('div', {}, sortSel), exportBtn,
       el('button', { class: 'btn sm', style: 'white-space:nowrap', onclick: () => openSell() }, icon('plus', 16), 'Add a phone')),
+    bar,
     el('div', { class: 'scrollbody' },
     none,
     shown.length ? el('div', { class: 'pgrid' }, shown.map(row)) : el('div', { class: 'empty-s' }, all.length ? 'Nothing here.' : 'No phones yet. Tap “Add a phone” to put the first one on the board.'),

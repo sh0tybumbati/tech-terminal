@@ -91,6 +91,7 @@ function adminTools(id: string) {
   return el('div', { style: 'margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' }, priv, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Manage this phone'),
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       el('button', { class: 'btn sec sm', onclick: () => openSell(l) }, 'Edit'),
+      el('button', { class: 'btn sec sm', onclick: () => openSell(undefined, l) }, 'Add similar'),
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on the board'); closeModal(); } }, 'Back on sale')
         : el('button', { class: 'btn sec sm', onclick: () => openSale(l) }, 'Mark sold'),

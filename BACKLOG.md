@@ -37,10 +37,10 @@ Design (defaults chosen, change if wrong):
 - [x] P5 Tab title names the open phone (static host, so no per-phone link previews; would need prerendering)
 
 ## Admin ease
-- [ ] A1 Quick-reply templates in the chat composer; inbox filter "Unread only"
-- [ ] A2 "Add similar" (duplicate a phone into the form) and a small stats strip (for sale / reserved / sold, stock value, margin)
-- [ ] A3 CSV export of the stock (admins; includes private fields)
-- [ ] A4 Bulk select in Manage store (mark sold / remove)
+- [x] A1 Quick-reply chips in the chat composer (editable, saved per device; fills in name, phone, price, battery); inbox All / Unread tabs
+- [x] A2 "Add similar" in the phone's manage panel; stats strip (for sale, on hold, sold, potential margin, 30-day sales)
+- [x] A3 CSV export of the stock (admins; includes private fields; formulas defused)
+- [x] A4 Bulk select in Manage store (hold, release, mark sold without a pass, remove)
 
 ## Customer ease & accessibility
 - [ ] C1 Account menu shows "My conversations" shortcut; clearer first-visit prompt to sign in

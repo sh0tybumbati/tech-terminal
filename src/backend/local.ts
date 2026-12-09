@@ -56,6 +56,7 @@ export const localBackend: Backend = {
     lsSet('pg-photos', m);
   },
   async getPrivate(id) { return lsGet<Record<string, PrivateInfo>>('pg-private', {})[id] || {}; },
+  async privateAll() { return lsGet<Record<string, PrivateInfo>>('pg-private', {}); },
   async savePrivate(id, p) {
     const m = lsGet<Record<string, PrivateInfo>>('pg-private', {});
     if (p.imei || p.cost != null || p.note) m[id] = p; else delete m[id];
