@@ -64,7 +64,8 @@ export function requireUser(next: () => void) {
 
 /** Run `next` once the visitor has an account *and* a profile, asking for whichever is missing. */
 export function guardProfile(next: () => void) {
-  requireUser(() => { if (!myProfile()) openProfileForm(true, next); else next(); });
+  requireUser(() => {
+    if (state.suspension) { toast('Your account is suspended: ' + state.suspension + '. If you think this is a mistake, contact support.'); return; } if (!myProfile()) openProfileForm(true, next); else next(); });
 }
 
 export function toggleFav(id: string) {

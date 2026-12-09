@@ -10,7 +10,7 @@ import { openFavs } from './views/favs';
 import { PLACES } from './places';
 import { openInbox } from './views/chat';
 import { openFilters } from './views/filters';
-import { openAdmin } from './views/report';
+import { openAdmin } from './views/admin';
 import { openSell } from './views/sell';
 
 const renderAll = () => { renderBoard(); if (state.loaded) setStatus(); };

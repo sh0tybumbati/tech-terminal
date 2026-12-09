@@ -37,9 +37,11 @@ tests/smoke.mjs              Playwright smoke test of the demo build (dist-demo)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
 tests/live-signed-in.mjs     signed-in end-to-end against the live project (needs the secret key; not in CI)
 tests/live-chat.mjs          two-user chat end-to-end against the live project (secret key; not in CI)
+tests/live-moderation.mjs    seller + reporter + moderator end-to-end against the live project (secret key; not in CI)
+tests/moderation.test.ts     report grouping and moderation row mapping
 tests/mapping.test.ts        unit tests for the row mapping and chat threads
 tests/places.test.ts         place matching, distance, radius filter and nearest-first sort
-tests/rls.sql                60 RLS checks as fake users on the live project (rolled back)
+tests/rls.sql                80 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser test, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
 backend/HANDOFF.md           backend notes (call-mapping table etc.)
@@ -61,7 +63,7 @@ Stack: **Supabase** – project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, reg
 (dashboard: https://supabase.com/dashboard/project/ezrkkjfnoimjvqhbakix).
 
 **Done and live** (https://sh0tybumbati.github.io/tech-terminal/ now runs on Supabase):
-- Schema, RLS, realtime and the `listing-photos` bucket as migrations; 60 RLS checks (`tests/rls.sql`) pass.
+- Schema, RLS, realtime and the `listing-photos` bucket as migrations; 80 RLS checks (`tests/rls.sql`) pass.
 - **Browsing is public** (anon can read listings, profiles, photos, reviews). Posting, saving, reporting and
   contact details need an account. Hidden (moderated) listings are invisible to everyone but moderators.
 - **Contact details** live in `listing_contacts` / `profile_contacts`, readable only by signed-in users (owner-only
@@ -85,7 +87,7 @@ Stack: **Supabase** – project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, reg
    The page shows each button only when its provider is enabled, so nothing to change in code.
 3. **Custom SMTP** (e.g. Resend). The built-in sender allows ~2 emails/hour, which also limits email codes and
    confirmation mails. Dashboard → Authentication → SMTP, then raise the rate limit.
-4. After your own first sign-up: `insert into moderators values ('<your auth user id>');` (SQL editor).
+4. Moderators: `insert into moderators values ('<auth user id>');` (SQL editor). The project owner's Google account already is one.
 5. Free projects pause after about a week idle; use Pro or a keep-alive for a live marketplace.
 
 **Chat (done):** buyers tap "Message seller" on a listing (needs an account and profile); the seller gets the thread in
@@ -109,7 +111,17 @@ never stored or sent). The chosen area lives in `localStorage` (`pg-near`), fall
 city-centre to city-centre. To add a place, append a row to `RAW` in `src/places.ts` (tests check names are unique and in
 the Philippines). Not built: a map, barangay-level areas.
 
-**Not built yet:** moderator panel UI (reports list exists), saved-search emails when the page is closed (Edge Function +
+**Moderation (done):** the ⚑ Moderation button (moderators only; `moderators` table) opens `views/admin.ts`: Reports (one
+card per listing with every report and who filed it; Hide… with a reason, Dismiss all, Suspend seller…), Hidden (Unhide),
+Suspended (Reinstate), Activity (audit log with the moderator's name). New reports reach moderators live. All actions go
+through security-definer functions (`mod_hide_listing`, `mod_unhide_listing`, `mod_dismiss_reports`, `mod_set_suspended`;
+each checks `is_mod()` itself) and are written to `mod_actions`. A suspension hides all the seller's listings and blocks
+posting, editing, chat and reviews at the database (triggers); it references the auth user, so deleting your data can't
+clear it, and the suspended person sees the reason. The seller also sees why a listing was hidden (profile + listing).
+To make someone a moderator: `insert into moderators values ('<auth user id>');`. Not built: appeals, per-user report
+history, moderator roles beyond all-or-nothing.
+
+**Not built yet:** saved-search emails when the page is closed (Edge Function +
 SMTP), push/email notifications for new messages, pagination (the board loads every listing; fine for a few thousand),
 a bump cooldown, image moderation, phone verification.
 
@@ -127,6 +139,7 @@ a bump cooldown, image moderation, phone verification.
   - Signed-in end-to-end test: `SUPABASE_SECRET_KEY=… node tests/live-signed-in.mjs` (after `npm run build`; creates and
     deletes a throwaway user; drives the real UI against the live project).
   - Two-user chat test: `SUPABASE_SECRET_KEY=… node tests/live-chat.mjs` (live delivery, read receipts, review gate, block).
+  - Moderation test: `SUPABASE_SECRET_KEY=… node tests/live-moderation.mjs` (report → hide → unhide → suspend → reinstate → log).
 
 **Gotchas learned:** profile writes use plain insert/update (clients only hold privileges on a column list, so
 `upsert` fails); the listings `created_at` is stamped by the database (send it only to bump); photo rows need the

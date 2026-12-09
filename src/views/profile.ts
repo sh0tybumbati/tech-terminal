@@ -32,6 +32,7 @@ export function openProfile(id: string, silent?: boolean) {
     el('div', { class: 'stats' }, el('div', {}, el('b', {}, String(act.length)), el('span', {}, 'for sale')), el('div', {}, el('b', {}, String(sold.length)), el('span', {}, 'sold')), el('div', {}, el('b', {}, String(rv.length)), el('span', {}, 'reviews'))),
     el('div', { class: 'sec-h' }, mine ? 'Your listings' : 'For sale'),
     act.length ? act.map((l) => row(l, mine)) : el('div', { style: 'color:var(--mut)' }, mine ? 'Nothing listed. Tap “Post a phone” to add one.' : 'Nothing listed right now.'),
+    mine && state.listings.some((l) => l.sellerId === id && state.hiddenIds.has(l.id)) ? [el('div', { class: 'sec-h' }, 'Hidden by a moderator'), state.listings.filter((l) => l.sellerId === id && state.hiddenIds.has(l.id)).map((l) => el('div', { class: 'prow', onclick: () => openDetail(l.id) }, el('div', { class: 'm' }, el('b', {}, l.brand + ' ' + l.model + ' · ' + l.storage), el('small', {}, l.hiddenReason || 'Hidden'))))] : null,
     exp.length && mine ? [el('div', { class: 'sec-h' }, 'Expired (30+ days) – relist to bring back'), exp.map((l) => row(l, true))] : null,
     sold.length ? [el('div', { class: 'sec-h' }, 'Sold'), sold.slice(0, 5).map((l) => row(l, mine))] : null,
     el('div', { class: 'sec-h' }, 'Reviews'),

@@ -58,6 +58,9 @@ export const localBackend: Backend = {
     hooks.renderAll();
   },
   async clearReport() { /* the demo has no moderator inbox */ },
+  async unhide(id) { state.hiddenIds.delete(id); hooks.renderAll(); },
+  async dismissReports() { /* the demo has no moderator inbox */ },
+  async suspend() { /* the demo has no moderators */ },
   async saveFavs(a) { lsSet('pg-favs', a); },
   async saveSearches(a) { lsSet('pg-searches', a); },
   async openThread(listingId) {

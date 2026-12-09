@@ -4,6 +4,7 @@ import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, hasLiveModal, phoneArt, show } from '../modal';
 import { avatar, guardProfile, requireUser, starsEl, toggleFav } from '../chrome';
+import { openHide } from './admin';
 import { messageSeller } from './chat';
 import { openProfile } from './profile';
 import { kmLabel } from '../places';
@@ -59,6 +60,7 @@ export function openDetail(id: string, silent?: boolean) {
         el('div', { style: 'margin:6px 0' }, el('span', { class: 'tag' }, 'Grade ' + l.condition), l.battery ? el('span', { class: 'tag' }, 'Battery ' + l.battery + '%') : null, l.unlocked ? el('span', { class: 'tag good' }, 'Unlocked') : null, l.tested ? el('span', { class: 'tag good' }, 'Tested') : null, dropped ? el('span', { class: 'tag warn' }, '↓ Price drop') : null, l.demo ? el('span', { class: 'tag' }, 'Demo listing') : null, l.status === 'sold' ? el('span', { class: 'tag warn' }, 'Sold') : null, expired(l) ? el('span', { class: 'tag warn' }, 'Expired') : null),
         el('dl', { class: 'specs' }, specs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
         l.notes ? el('div', { style: 'white-space:pre-wrap;margin:4px 0 8px' }, l.notes) : null,
+        l.hiddenReason ? el('div', { class: 'note', style: 'margin:8px 0' }, (mine ? 'A moderator hid this listing: ' : 'Hidden by a moderator: ') + l.hiddenReason + (mine ? '. Other people can’t see it. If you think this is a mistake, contact support.' : '')) : null,
         el('div', { class: 'seller', onclick: () => openProfile(l.sellerId), role: 'button', tabindex: '0' }, avatar(sp || { name }, 40), el('div', {}, el('b', {}, name), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, sellerCity(l) || 'Seller'), starsEl(l.sellerId))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
           mine ? null : msgBtn,
@@ -74,7 +76,10 @@ export function openDetail(id: string, silent?: boolean) {
               : el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'sold', soldAt: Date.now() }); toast('Marked as sold'); closeModal(); } }, 'Mark sold'),
             (stale || expired(l)) && l.status !== 'sold' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, createdAt: Date.now() }); toast('Bumped to the top'); closeModal(); } }, 'Bump to top') : null,
             confirmBtn('Remove', 'danger', async () => { await backend.remove(l); toast('Listing removed'); closeModal(); }))) : null,
-        state.isAdmin && !mine ? el('div', { style: 'margin-top:12px' }, confirmBtn('Moderator: hide from board', 'danger', async () => { await backend.hide(l.id, 'moderator'); toast('Hidden'); closeModal(); })) : null,
+        state.isAdmin && !mine ? el('div', { style: 'margin-top:12px;display:flex;gap:8px;flex-wrap:wrap' },
+          state.hiddenIds.has(l.id)
+            ? el('button', { class: 'btn sec sm', onclick: async () => { try { await backend.unhide(l.id); toast('Back on the board.'); closeModal(); } catch (e) { toast((e as Error).message); } } }, 'Moderator: unhide')
+            : el('button', { class: 'btn danger sm', onclick: () => openHide({ id: l.id, title: l.brand + ' ' + l.model }, () => openDetail(l.id)) }, 'Moderator: hide…')) : null,
       )),
   ], { wide: true, live: () => openDetail(id, true) });
 }

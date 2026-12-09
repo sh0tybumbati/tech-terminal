@@ -10,8 +10,8 @@ import { openNewPassword } from '../views/auth';
 import { takePending } from '../session';
 import {
   PHOTO_BUCKET, buildThreads, friendlyError, groupMessages, listingToRow, pathFromPublicUrl, reviewsFromRows, rowToListing, rowToMessage, rowToProfile,
-  rowToReport, rowToSearch,
-  type ListingRow, type MessageRow, type ProfileRow, type ReportRow, type ReviewRow, type SearchRow, type ThreadRow,
+  rowToModAction, rowToReport, rowToSearch, rowToSuspension,
+  type ListingRow, type MessageRow, type ModActionRow, type ProfileRow, type ReportRow, type SuspensionRow, type ReviewRow, type SearchRow, type ThreadRow,
 } from './mapping';
 
 const db = () => { if (!sb) throw new Error('Supabase is not configured'); return sb; };
@@ -50,11 +50,22 @@ async function loadProfiles() {
 async function loadReviews() {
   state.reviews = reviewsFromRows(must(await db().from('reviews').select('reviewer_id,seller_id,stars,body,created_at')) as ReviewRow[]);
 }
+/** Moderator inbox: open reports, who is suspended, and the recent activity log. Ordinary users get nothing. */
 async function loadReports() {
-  if (!state.isAdmin) { state.reports = []; return; }
-  const rows = must(await db().from('reports').select('*, listings(model, seller_id)').eq('resolved', false).order('created_at', { ascending: false })) as ReportRow[];
-  state.reports = rows.map(rowToReport);
+  if (!state.isAdmin) { state.reports = []; state.suspended = []; state.modLog = []; return; }
+  const [r, s, a] = await Promise.all([
+    db().from('reports').select('*, listings(brand, model, price, seller_id)').eq('resolved', false).order('created_at', { ascending: false }),
+    db().from('suspensions').select('user_id,reason,created_at').order('created_at', { ascending: false }),
+    db().from('mod_actions').select('id,mod_id,action,subject,reason,created_at').order('created_at', { ascending: false }).limit(60),
+  ]);
+  const before = state.reports.length;
+  state.reports = (must(r) as ReportRow[]).map(rowToReport);
+  state.suspended = (must(s) as SuspensionRow[]).map(rowToSuspension);
+  state.modLog = (must(a) as ModActionRow[]).map(rowToModAction);
+  if (state.reports.length > before && reportsLoaded) toast('New report to review.');
+  reportsLoaded = true;
 }
+let reportsLoaded = false;
 
 /** My conversations, the latest messages across them, and who I have blocked. */
 async function loadChat() {
@@ -87,12 +98,13 @@ const mergeMsgs = (a: import('../types').Message[], b: import('../types').Messag
 /** Everything that only a signed-in person can see: contacts, favourites, saved searches, moderator inbox. */
 async function loadPrivate() {
   const id = uid();
-  const [c, pc, f, s, m] = await Promise.all([
+  const [c, pc, f, s, m, sus] = await Promise.all([
     db().from('listing_contacts').select('listing_id,contact'),
     db().from('profile_contacts').select('contact').eq('user_id', id).maybeSingle(),
     db().from('favorites').select('listing_id'),
     db().from('saved_searches').select('id,name,query,created_at').order('created_at'),
     db().from('moderators').select('user_id').eq('user_id', id).maybeSingle(),
+    db().from('suspensions').select('user_id,reason').eq('user_id', id).maybeSingle(), // only ever returns my own row here
   ]);
   contacts = Object.fromEntries((must(c) as { listing_id: string; contact: string }[]).map((x) => [x.listing_id, x.contact]));
   myContact = (must(pc) as { contact: string } | null)?.contact;
@@ -101,6 +113,8 @@ async function loadPrivate() {
   state.searches = (must(s) as SearchRow[]).map(rowToSearch);
   serverSearchIds = new Set(state.searches.map((x) => x.id));
   state.isAdmin = !!must(m);
+  const mine = must(sus) as { reason: string | null } | null;
+  state.suspension = mine ? (mine.reason || 'No reason given') : null;
   await loadReports();
   await loadChat();
   for (const l of state.listings) l.contact = contacts[l.id];
@@ -109,7 +123,7 @@ async function loadPrivate() {
 
 function clearPrivate() {
   contacts = {}; myContact = undefined; serverFavs = new Set(); serverSearchIds = new Set();
-  state.favs = []; state.searches = []; state.isAdmin = false; state.reports = [];
+  state.favs = []; state.searches = []; state.isAdmin = false; state.reports = []; state.suspended = []; state.modLog = []; state.suspension = null; reportsLoaded = false;
   state.threads = []; state.messages = {}; state.blocked = new Set(); state.viewingThread = null; chatLoaded = false;
   for (const l of state.listings) l.contact = undefined;
   for (const p of Object.values(state.profiles)) p.contact = undefined;
@@ -147,6 +161,7 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'listing_photos' }, () => soon('listings', loadListings))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => soon('profiles', async () => { await loadProfiles(); await loadListings(); }))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, () => soon('reviews', loadReviews))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () => { if (state.isAdmin) soon('mod', loadReports); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => { if (state.user) soon('chat', loadChat); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'threads' }, () => { if (state.user) soon('chat', loadChat); })
     .subscribe();
@@ -250,9 +265,24 @@ export const supabaseBackend: Backend = {
   async report(l, reason, detail) {
     must(await db().from('reports').insert({ listing_id: l.id, reporter_id: uid(), reason, detail: (detail || '').slice(0, 300) || null }));
   },
-  async hide(listingId) {
-    must(await db().from('listings').update({ hidden: true }).eq('id', listingId));
-    await loadListings();
+  async hide(listingId, reason) {
+    must(await db().rpc('mod_hide_listing', { l: listingId, why: reason }));
+    await Promise.all([loadListings(), loadReports()]);
+    refreshAll();
+  },
+  async unhide(listingId) {
+    must(await db().rpc('mod_unhide_listing', { l: listingId }));
+    await Promise.all([loadListings(), loadReports()]);
+    refreshAll();
+  },
+  async dismissReports(listingId) {
+    must(await db().rpc('mod_dismiss_reports', { l: listingId }));
+    await loadReports();
+    refreshAll();
+  },
+  async suspend(userId, on, reason) {
+    must(await db().rpc('mod_set_suspended', { u: userId, suspend: on, why: reason ?? '' }));
+    await Promise.all([loadListings(), loadReports()]);
     refreshAll();
   },
   async clearReport(reportId) {

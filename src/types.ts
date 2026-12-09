@@ -24,6 +24,8 @@ export interface Listing {
   updatedAt?: number;
   np?: number; // number of photos
   demo?: boolean;
+  /** Why a moderator hid it (only ever present for the seller and for moderators). */
+  hiddenReason?: string;
 }
 
 export interface Profile {
@@ -41,9 +43,12 @@ export interface Review { stars: number; text?: string; ts: number }
 export type Reviews = Record<string, Record<string, Review>>;
 
 export interface Report {
-  id: string; listingId: string; model: string; sellerId: string;
+  id: string; listingId: string; brand?: string; price?: number; model: string; sellerId: string;
   reason: string; detail: string; by: string; ts: number;
 }
+
+export interface ModAction { id: string; by: string; action: 'hide' | 'unhide' | 'dismiss' | 'suspend' | 'reinstate'; subject: string; reason: string; ts: number }
+export interface Suspension { userId: string; reason: string; ts: number }
 
 export interface Message { id: string; threadId: string; senderId: string; body: string; ts: number; read: boolean }
 /** One conversation about one listing between a buyer and the listing's seller. */
@@ -72,6 +77,11 @@ export interface Backend {
   saveReview(sellerId: string, r: Review): Promise<void>;
   report(l: Listing, reason: string, detail: string): Promise<void>;
   hide(id: string, reason: string): Promise<void>;
+  unhide(id: string): Promise<void>;
+  /** Close every open report on a listing without hiding it. */
+  dismissReports(listingId: string): Promise<void>;
+  /** Suspend (hides their listings, blocks posting and chat) or reinstate a seller. */
+  suspend(userId: string, on: boolean, reason?: string): Promise<void>;
   clearReport(id: string): Promise<void>;
   saveFavs(ids: string[]): Promise<void>;
   saveSearches(list: SavedSearch[]): Promise<void>;

@@ -343,6 +343,70 @@ begin
   perform pg_temp.act(c); select count(*) into n from public.blocks; reset role;
   perform pg_temp.rec('a blocked user cannot see who blocked them', n = 0, 'saw ' || n);
 
+  -- 13. moderation
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin perform public.mod_hide_listing(lst, 'nope'); exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('non-moderator cannot call mod_hide_listing', ok, det);
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin perform public.mod_set_suspended(a, true, 'nope'); exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('non-moderator cannot suspend anyone', ok, det);
+
+  perform pg_temp.act(b); insert into public.reports (listing_id, reporter_id, reason) values (lst, b, 'Scam or fake listing'); reset role;
+  perform pg_temp.act(c); insert into public.reports (listing_id, reporter_id, reason) values (lst, c, 'Other'); reset role;
+  perform pg_temp.act(m); perform public.mod_hide_listing(lst, 'Scam or fake listing – photos are stolen'); reset role;
+  select (hidden and hidden_reason like 'Scam%') into ok from public.listings where id = lst;
+  perform pg_temp.rec('moderator can hide a listing with a reason', ok);
+  select count(*) into n from public.reports where listing_id = lst and not resolved;
+  perform pg_temp.rec('hiding resolves every open report on that listing', n = 0, 'open ' || n);
+  perform pg_temp.act(a); update public.listings set hidden_reason = 'all good' where id = lst; reset role;
+  select (hidden_reason like 'Scam%') into ok from public.listings where id = lst;
+  perform pg_temp.rec('seller cannot rewrite the moderator''s reason', ok);
+  perform pg_temp.act(a); select count(*) into n from public.listings where id = lst; reset role;
+  perform pg_temp.rec('seller can still see their own hidden listing', n = 1, 'saw ' || n);
+  perform pg_temp.act(m); perform public.mod_unhide_listing(lst); reset role;
+  select (not hidden and hidden_reason is null) into ok from public.listings where id = lst;
+  perform pg_temp.rec('moderator can unhide a listing', ok);
+
+  -- suspensions
+  perform pg_temp.act(m); perform public.mod_set_suspended(a, true, 'repeated scams'); reset role;
+  select (hidden and hidden_reason = 'Seller suspended') into ok from public.listings where id = lst;
+  perform pg_temp.rec('suspending a seller hides their listings', ok);
+  perform pg_temp.act(a); ok := false; det := 'allowed';
+  begin insert into public.listings (seller_id, brand, model, year, storage, price, condition) values (a, 'Other', 'Blocked phone', 2024, '128 GB', 5000, 'B');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('a suspended seller cannot post', ok, det);
+  perform pg_temp.act(a); ok := false; det := 'allowed';
+  begin update public.listings set price = 5001 where id = lst; get diagnostics n = row_count; ok := false;
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('a suspended seller cannot edit listings', ok, det);
+  perform pg_temp.act(a); ok := false; det := 'allowed';
+  begin insert into public.messages (thread_id, sender_id, body) values (thr, a, 'hi'); exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('a suspended user cannot send messages', ok, det);
+  perform pg_temp.act(a); select count(*) into n from public.suspensions; reset role;
+  perform pg_temp.rec('a suspended user can read their own suspension (only)', n = 1, 'saw ' || n);
+  perform pg_temp.act(c); select count(*) into n from public.suspensions; reset role;
+  perform pg_temp.rec('other users cannot see suspensions', n = 0, 'saw ' || n);
+  perform pg_temp.act(m); select count(*) into n from public.suspensions; reset role;
+  perform pg_temp.rec('moderators can see suspensions', n = 1, 'saw ' || n);
+  perform pg_temp.act(m); ok := false; det := 'allowed';
+  begin perform public.mod_set_suspended(m, true, 'x'); exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('a moderator cannot suspend themselves', ok, det);
+  perform pg_temp.act(m); perform public.mod_set_suspended(a, false, 'appeal accepted'); reset role;
+  select (not hidden) into ok from public.listings where id = lst;
+  perform pg_temp.rec('reinstating restores listings hidden by the suspension', ok);
+  perform pg_temp.act(a); ok := false; det := '';
+  begin update public.listings set price = 5002 where id = lst; ok := true; exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('a reinstated seller can edit again', ok, det);
+
+  -- the audit log
+  perform pg_temp.act(m); select count(*) into n from public.mod_actions; reset role;
+  perform pg_temp.rec('moderators can read the audit log (hide, unhide, suspend, reinstate)', n >= 4, 'saw ' || n);
+  perform pg_temp.act(b); select count(*) into n from public.mod_actions; reset role;
+  perform pg_temp.rec('ordinary users cannot read the audit log', n = 0, 'saw ' || n);
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin insert into public.mod_actions (mod_id, action, subject) values (b, 'hide', 'forged'); exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('the audit log cannot be written directly', ok, det);
+
   -- The management API truncates long error text, so report only a count plus the failures.
   s := current_setting('t.res');
   raise exception E'RLS RESULTS (rolled back): % pass, % fail\n%',

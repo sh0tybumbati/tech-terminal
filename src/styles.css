@@ -178,3 +178,4 @@ footer{max-width:1180px;margin:0 auto;padding:10px 20px 40px;color:var(--mut);fo
 .chatrow.unread .m b,.chatrow.unread .snip{color:var(--brand);font-weight:700}
 .dot{background:var(--amber);color:#2a1d00;border-radius:99px;padding:0 7px;font-size:12px;font-weight:700}
 .fchip.loc{background:#1d3a6b;color:#dce6ff}.fchip.loc:after{content:''}
+.mcard{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px;background:#fff}.mcard .rev{padding:6px 0}

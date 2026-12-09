@@ -1,5 +1,5 @@
 import { lsGet } from './util';
-import type { Filters, Listing, Message, Profile, Report, Reviews, SavedSearch, Thread } from './types';
+import type { Filters, Listing, Message, ModAction, Profile, Report, Reviews, SavedSearch, Suspension, Thread } from './types';
 
 export const CYCLE_MS = 8000;
 export const EXP_MS = 30 * 864e5;
@@ -25,6 +25,11 @@ export const state = {
   reviews: {} as Reviews,
   hiddenIds: new Set<string>(),
   reports: [] as Report[],
+  /** Moderator data: everyone suspended, and what moderators have done lately. */
+  suspended: [] as Suspension[],
+  modLog: [] as ModAction[],
+  /** Set when the signed-in person is suspended: the reason moderators gave. */
+  suspension: null as null | string,
   favs: [] as string[],
   searches: [] as SavedSearch[],
   seedMode: false,
