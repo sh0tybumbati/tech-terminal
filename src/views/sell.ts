@@ -1,7 +1,7 @@
 import { BRANDS, CAT, CONDS, STORAGES } from '../catalog';
 import type { Listing } from '../types';
 import { state, gate, photoCache, myProfile } from '../state';
-import { el, newId, num, toast } from '../util';
+import { el, num, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, show } from '../modal';
 import { guardProfile } from '../chrome';
@@ -119,7 +119,7 @@ export function openSell(existing?: Listing) {
       if (!(year >= 2010 && year <= 2027)) { err.textContent = 'Enter a valid release year.'; return; }
       if (battery !== null && !(battery >= 1 && battery <= 100)) { err.textContent = 'Battery health must be 1–100%.'; return; }
       if (!contact) { err.textContent = 'Add a way for buyers to reach you.'; return; }
-      const base: Partial<Listing> = existing ?? { id: newId('l'), status: 'active', createdAt: Date.now(), sellerId: state.myId };
+      const base: Partial<Listing> = existing ?? { id: crypto.randomUUID(), status: 'active', createdAt: Date.now(), sellerId: state.myId };
       const l = {
         ...base, brand: b, model: model.slice(0, 40), year, storage: f.storage.value, price, condition: f.cond.value, battery, color: f.color.value.trim().slice(0, 30), notes: f.notes.value.trim().slice(0, 500),
         seller: me.name, city: f.city.value.trim().slice(0, 40), contact: contact.slice(0, 80), tested: f.tested.checked, unlocked: f.unlocked.checked, box: f.box.checked, np: imgs.length, updatedAt: Date.now(),
@@ -128,11 +128,11 @@ export function openSell(existing?: Listing) {
       else if (existing && price > existing.price) { delete l.prevPrice; delete l.droppedAt; }
       submit.disabled = true;
       try {
-        if (!existing || imgsChanged) { await backend.setPhotos(l.id, imgs); photoCache[l.id] = imgs.slice(); }
-        await backend.save(l);
+        await backend.save(l); // the listing must exist before photo rows can point at it
+        if (!existing || imgsChanged) { if (imgs.length || existing) await backend.setPhotos(l.id, imgs); delete photoCache[l.id]; }
         closeModal();
         toast(existing ? 'Listing updated' : 'Posted! Watch it land on the board.');
-      } catch { submit.disabled = false; err.textContent = 'Could not save – please try again.'; }
+      } catch (e) { submit.disabled = false; err.textContent = e instanceof Error && e.message ? e.message : 'Could not save – please try again.'; }
     },
   }, edit ? 'Save changes' : 'Post to the board');
   show([el('h2', {}, edit ? 'Edit listing' : 'Post a phone'), el('p', { class: 'sub' }, edit ? 'Lower the price and it gets a “Price drop” badge.' : 'Takes about a minute. You can edit or remove it any time.'),

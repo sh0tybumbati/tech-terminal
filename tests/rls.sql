@@ -21,6 +21,13 @@ begin
   execute 'set local role authenticated';
 end $f$;
 
+create or replace function pg_temp.anon() returns void language plpgsql as $f$
+begin
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  execute 'set local role anon';
+end $f$;
+
 do $t$
 declare
   a uuid := gen_random_uuid(); b uuid := gen_random_uuid();
@@ -193,13 +200,65 @@ begin
   select count(*) into n from public.favorites;
   reset role; perform pg_temp.rec('favorites are private', n = 0, 'saw ' || n);
 
-  -- 9. anonymous visitors
-  execute 'set local role anon';
+  -- 9. anonymous visitors can browse, but nothing more
+  perform pg_temp.anon();
   select count(*) into n from public.profiles;
-  reset role; perform pg_temp.rec('anon sees no profiles', n = 0, 'saw ' || n);
-  execute 'set local role anon';
-  select count(*) into n from public.listings;
-  reset role; perform pg_temp.rec('anon sees no listings', n = 0, 'saw ' || n);
+  reset role; perform pg_temp.rec('anon can see profiles', n >= 4, 'saw ' || n);
+  perform pg_temp.anon();
+  select count(*) into n from public.listings where id = lst;
+  reset role; perform pg_temp.rec('anon can see a visible listing', n = 1, 'saw ' || n);
+  perform pg_temp.act(m); update public.listings set hidden = true where id = lst; reset role;
+  perform pg_temp.anon();
+  select count(*) into n from public.listings where id = lst;
+  reset role; perform pg_temp.rec('anon cannot see a hidden listing', n = 0, 'saw ' || n);
+  perform pg_temp.act(m); update public.listings set hidden = false where id = lst; reset role;
+  perform pg_temp.anon();
+  select count(*) into n from public.reviews;
+  reset role; perform pg_temp.rec('anon can see reviews', n >= 1, 'saw ' || n);
+  perform pg_temp.anon(); ok := false; det := 'allowed';
+  begin insert into public.listings (seller_id, brand, model, storage, price, condition) values (a, 'Apple', 'Anon', '64GB', 5000, 'B');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('anon cannot post a listing', ok, det);
+  perform pg_temp.anon(); ok := false; det := 'allowed';
+  begin insert into public.profiles (id, name) values (gen_random_uuid(), 'Ghost');
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('anon cannot create a profile', ok, det);
+  perform pg_temp.anon();
+  begin select count(*) into n from public.threads; exception when others then n := 0; end;
+  reset role; perform pg_temp.rec('anon sees no threads', n = 0, 'saw ' || n);
+  perform pg_temp.anon();
+  begin select count(*) into n from public.messages; exception when others then n := 0; end;
+  reset role; perform pg_temp.rec('anon sees no messages', n = 0, 'saw ' || n);
+  perform pg_temp.anon();
+  begin select count(*) into n from public.reports; exception when others then n := 0; end;
+  reset role; perform pg_temp.rec('anon sees no reports', n = 0, 'saw ' || n);
+
+  -- 9a. contact details: signed-in users only
+  perform pg_temp.act(a); ok := false; det := '';
+  begin insert into public.listing_contacts values (lst, 'Viber 0917 111 2222'); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('seller can store a listing contact', ok, det);
+  perform pg_temp.act(a); ok := false; det := '';
+  begin insert into public.profile_contacts values (a, 'Viber 0917 111 2222'); ok := true;
+  exception when others then det := sqlerrm; end;
+  reset role; perform pg_temp.rec('user can store a profile contact', ok, det);
+  perform pg_temp.act(b);
+  select count(*) into n from public.listing_contacts where listing_id = lst;
+  reset role; perform pg_temp.rec('signed-in buyer can read a listing contact', n = 1, 'saw ' || n);
+  perform pg_temp.anon();
+  select count(*) into n from public.listing_contacts;
+  reset role; perform pg_temp.rec('anon cannot read listing contacts', n = 0, 'saw ' || n);
+  perform pg_temp.act(b);
+  select count(*) into n from public.profile_contacts;
+  reset role; perform pg_temp.rec('profile contacts are private to their owner', n = 0, 'saw ' || n);
+  perform pg_temp.act(b);
+  update public.listing_contacts set contact = 'hijacked' where listing_id = lst; get diagnostics n = row_count;
+  reset role; perform pg_temp.rec('buyer cannot edit a seller''s listing contact', n = 0, 'rows ' || n);
+  perform pg_temp.act(m); update public.listings set hidden = true where id = lst; reset role;
+  perform pg_temp.act(b);
+  select count(*) into n from public.listing_contacts where listing_id = lst;
+  reset role; perform pg_temp.rec('contact of a hidden listing is hidden too', n = 0, 'saw ' || n);
+  perform pg_temp.act(m); update public.listings set hidden = false where id = lst; reset role;
 
   -- 9b. created_at cannot be chosen by clients (board ordering / bump abuse)
   perform pg_temp.act(b); ok := false; det := '';
@@ -239,6 +298,14 @@ begin
   begin insert into storage.objects (bucket_id, name, owner) values ('listing-photos', a || '/p.jpg', b);
   exception when others then ok := true; det := ''; end;
   reset role; perform pg_temp.rec('upload into someone else''s folder denied', ok, det);
+
+  -- 11b. storage visibility: you can see (and so delete) only your own folder
+  perform pg_temp.act(b);
+  select count(*) into n from storage.objects where bucket_id = 'listing-photos' and name = b || '/p.jpg';
+  reset role; perform pg_temp.rec('can see own storage object', n = 1, 'saw ' || n);
+  perform pg_temp.act(a);
+  select count(*) into n from storage.objects where bucket_id = 'listing-photos' and name = b || '/p.jpg';
+  reset role; perform pg_temp.rec('cannot see another user''s storage object', n = 0, 'saw ' || n);
 
   -- The management API truncates long error text, so report only a count plus the failures.
   s := current_setting('t.res');

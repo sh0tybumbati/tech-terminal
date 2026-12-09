@@ -3,7 +3,7 @@ import { state, photoCache, expired, sellerCity, sellerName } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, hasLiveModal, phoneArt, show } from '../modal';
-import { avatar, guardProfile, starsEl, toggleFav } from '../chrome';
+import { avatar, guardProfile, requireUser, starsEl, toggleFav } from '../chrome';
 import { openProfile } from './profile';
 import { openReport } from './report';
 import { openSell } from './sell';
@@ -29,7 +29,14 @@ export function openDetail(id: string, silent?: boolean) {
     else backend.getPhotos(id).then((a) => { photoCache[id] = a; if (hasLiveModal()) paintPhotos(a); }).catch(() => {});
   }
   const faved = state.favs.includes(id);
-  const cb = el('button', { class: 'btn sec sm', onclick: () => { cb.replaceWith(el('span', { style: 'font-weight:600' }, l.contact || '')); } }, 'Show contact');
+  const cb = el('button', {
+    class: 'btn sec sm',
+    onclick: () => requireUser(() => {
+      // contact details are only sent to signed-in people; right after signing in, reopen to pick them up
+      if (!state.user) return;
+      cb.replaceWith(el('span', { style: 'font-weight:600' }, l.contact || 'Not shared – ask the seller in person'));
+    }),
+  }, 'Show contact');
   const checks = [l.tested && 'Fully tested', l.unlocked && 'Unlocked', l.box && 'Box & accessories'].filter(Boolean).join(', ') || 'None claimed';
   const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Meet-up area', sellerCity(l) || 'Ask seller'], ['Checks', checks], ['Posted', ago(l.createdAt)]];
   const dropped = !!l.prevPrice && l.prevPrice > l.price;

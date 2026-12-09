@@ -7,9 +7,9 @@ verified in a cloud session; the checklist says exactly what was **not** done an
 A peer-to-peer used-phone marketplace. New listings appear on a split-flap departure-board sign: two
 platforms, each cycling through one brand at a time, paging through all of a brand's posts before moving on.
 
-It is now a **Vite + TypeScript** app (it started as one HTML file). Today it runs as the static demo:
-https://sh0tybumbati.github.io/tech-terminal/ with seeded sample data and `localStorage` only, no sign-in.
-The next step is a Supabase data layer behind the same `Backend` interface (§4).
+It is a **Vite + TypeScript** app (it started as one HTML file) running on **Supabase**:
+https://sh0tybumbati.github.io/tech-terminal/ – public browsing, accounts to post, seeded demo listings.
+Without Supabase credentials in the build it falls back to a localStorage demo (the original behaviour).
 
 The old Claude-hosted page (https://claude.ai/artifact/74FsucXWHV31c2cPdfCX77, shared `db`, rules in §6) was
 published from the single-file version, now kept in `legacy/`. It is not maintained and can only be
@@ -25,13 +25,19 @@ src/state.ts                 shared mutable state (state, gate), selectors, hook
 src/filter.ts                pure search/filter logic (unit tested)
 src/catalog.ts, util.ts, modal.ts, chrome.ts, types.ts
 src/backend/index.ts         the one line that picks the data layer
-src/backend/local.ts         demo data layer on localStorage (keys pg-*)  ← Supabase twin goes beside it
+src/backend/local.ts         demo data layer on localStorage (keys pg-*)
+src/backend/supabase.ts      live data layer; mapping.ts = pure row<->UI conversions; session.ts = sign-in calls
+src/views/auth.ts            sign-in dialog (code / password / Google / Facebook)
+tools/seed.mjs               seeds the demo sellers + listings into Supabase (needs the secret key)
 src/data/demo_data.json      38 sample listings, 8 sellers, sample reviews
 supabase/migrations/         schema + RLS + storage bucket + RLS fixes (applied to the live project)
 supabase/config.jsonc        Supabase CLI config; `supabase config push` applies the auth part
 tests/logic.test.ts          vitest unit tests (filters, expiry, ratings, seed, formatting)
-tests/smoke.mjs              Playwright smoke test of the built site
-tests/rls.sql                38 RLS checks as fake users on the live project (rolled back)
+tests/smoke.mjs              Playwright smoke test of the demo build (dist-demo)
+tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
+tests/live-signed-in.mjs     signed-in end-to-end against the live project (needs the secret key; not in CI)
+tests/mapping.test.ts        unit tests for the row mapping
+tests/rls.sql                54 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser test, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
 backend/HANDOFF.md           backend notes (call-mapping table etc.)
@@ -48,49 +54,60 @@ set, so by default nobody may reuse the code) and optionally link it from the po
 Gotcha: same origin as the portfolio, so `localStorage` keys (`pg-*`) are shared with the old copy;
 if you change the seed format, bump the key names.
 
-## 4. Task B – real backend
-Goal: real accounts, private chat, shared listings across everyone, photo storage, notifications.
-Stack: **Supabase**. Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
-(dashboard: https://supabase.com/dashboard/project/ezrkkjfnoimjvqhbakix). `backend/HANDOFF.md` has the
-call-mapping table from the page's `backend` object to Supabase calls.
+## 4. Task B – real backend (mostly DONE)
+Stack: **Supabase** – project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
+(dashboard: https://supabase.com/dashboard/project/ezrkkjfnoimjvqhbakix).
 
-**Done:** project created; schema, realtime publication and the `listing-photos` bucket applied as
-migrations; RLS tested on the live project (`tests/rls.sql`) and four holes fixed (blocks, moderator-only
-`hidden`, message edits, self-set `phone_verified`) plus client-chosen `created_at`; Auth configured
-(site URL + redirects for Pages and localhost, email confirmations on, 8-char passwords).
+**Done and live** (https://sh0tybumbati.github.io/tech-terminal/ now runs on Supabase):
+- Schema, RLS, realtime and the `listing-photos` bucket as migrations; 54 RLS checks (`tests/rls.sql`) pass.
+- **Browsing is public** (anon can read listings, profiles, photos, reviews). Posting, saving, reporting and
+  contact details need an account. Hidden (moderated) listings are invisible to everyone but moderators.
+- **Contact details** live in `listing_contacts` / `profile_contacts`, readable only by signed-in users (owner-only
+  for the profile one) and not in the realtime publication. A stop-gap until chat replaces them.
+- **Sign-in**: email one-time code, email + password (with email confirmation), password reset, and
+  Google / Facebook buttons that appear automatically once the provider is enabled (see below).
+- `src/backend/supabase.ts` implements `Backend`; photos upload to Storage; demo data is seeded as 8 locked
+  demo sellers (`profiles.is_demo`, shown as "Demo listing", never expire).
+- Config: `VITE_SUPABASE_URL` + publishable key are in `.env` (public by design). Leave the URL empty to run the
+  localStorage demo (`npm run build:demo`, used by the demo smoke test).
 
-**Still needs you / later:**
-1. Add the **anon/publishable** key to the page (`supabase projects api-keys`). Never the `service_role` key.
-2. After your first sign-up: `insert into moderators values ('<your auth user id>');`
-3. Custom SMTP before real users (the built-in sender is heavily rate limited). Phone sign-in only with
-   an SMS provider.
-4. Free projects pause after about a week idle; use Pro or a keep-alive for a live marketplace.
+**Needs you:**
+1. **Google login** – Google Cloud Console → OAuth consent screen (External; email, profile, openid) → Credentials →
+   OAuth client ID (Web). Authorized redirect URI: `https://ezrkkjfnoimjvqhbakix.supabase.co/auth/v1/callback`.
+   Paste Client ID + Secret in Supabase dashboard → Authentication → Providers → Google → enable.
+2. **Meta / Facebook login** – developers.facebook.com → create an app with Facebook Login → Facebook Login → Settings →
+   Valid OAuth Redirect URI: the same callback URL above. Paste App ID + Secret in Authentication → Providers →
+   Facebook. To let the public use it, switch the app to Live (needs a privacy-policy URL and a data-deletion
+   instruction/URL; the in-app "Delete my profile & data" can back that). Instagram is not a Supabase provider.
+   The page shows each button only when its provider is enabled, so nothing to change in code.
+3. **Custom SMTP** (e.g. Resend). The built-in sender allows ~2 emails/hour, which also limits email codes and
+   confirmation mails. Dashboard → Authentication → SMTP, then raise the rate limit.
+4. After your own first sign-up: `insert into moderators values ('<your auth user id>');` (SQL editor).
+5. Free projects pause after about a week idle; use Pro or a keep-alive for a live marketplace.
 
-**Working with the project (Supabase CLI via mise, logged in with `supabase login`):**
-- DB password is in `~/.config/tech_terminal/db-password` (outside the repo); export it as `SUPABASE_DB_PASSWORD`.
+**Not built yet:** in-app **chat** (`threads`/`messages` exist in the schema, no UI) – so reviews are disabled in the
+live app (the schema only lets you review a seller you've chatted with); once chat lands, remove the contact
+tables/field. Also: block UI (RLS is ready), Edge Function + email for saved-search alerts when the page is closed,
+pagination (the board loads every listing; fine for a few thousand).
+
+**Working with the project (Supabase CLI via mise, `supabase login` done):**
+- DB password: `~/.config/tech_terminal/db-password` (outside the repo); export as `SUPABASE_DB_PASSWORD`.
 - The CLI targets the *local* stack by default; add `--remote`. Agent runs need `--yes` for hosted writes.
 - New migration: add `supabase/migrations/<timestamp>_name.sql` by hand (`supabase migration new` hung once),
-  then `supabase db push --remote --yes`.
-- Auth settings: edit `supabase/config.jsonc`, `supabase config diff`, then `supabase config push --yes`.
-  Keep the file's values equal to the remote for anything you don't mean to change (the template defaults differ).
-- RLS test: `supabase db query --remote --yes -f tests/rls.sql` (needs ~40 s; output is the error text because
-  the script rolls back; the API truncates long messages, so it prints only counts and failures).
-- Demo listings are *not* in Supabase yet; seed them as part of the front-end swap (needs auth users, since
-  `listings.seller_id` → `profiles` → `auth.users`).
+  then `supabase db push --remote --yes`. Auth settings: edit `supabase/config.jsonc`, `supabase config diff`,
+  `supabase config push --yes` (keep values equal to the remote for anything you don't mean to change).
+- RLS suite: `supabase db query --remote --yes -f tests/rls.sql` (~40 s; result is the error text because the
+  script rolls back; the API truncates long messages so it prints only counts and failures).
+- Secret key (bypasses RLS; for seeding/tests only, never in the page or the repo):
+  `supabase projects api-keys --project-ref ezrkkjfnoimjvqhbakix --reveal -o json` (the `secret` entry).
+  - Reseed demo data: `SUPABASE_SECRET_KEY=… node tools/seed.mjs` (idempotent; refreshes "posted x min ago").
+  - Signed-in end-to-end test: `SUPABASE_SECRET_KEY=… node tests/live-signed-in.mjs` (after `npm run build`; creates and
+    deletes a throwaway user; drives the real UI against the live project).
 
-Code to write (not started):
-- Add `src/backend/supabase.ts` implementing `Backend` (`src/types.ts`) and load data into `state` the way
-  `startLocal()` does in `src/backend/local.ts`; switch `src/backend/index.ts`; add Realtime subscriptions.
-  The UI only talks to the `backend` object, so it should not need changes. Map fields: `box→has_box`, `prevPrice→prev_price`, `sellerId→seller_id`,
-  `createdAt→created_at`, `np` (photo count) → count of `listing_photos`.
-- Sign-in / sign-out UI. Today identity is a random local id and the "Sign up" button just opens the profile form.
-- **Chat** UI on `threads`/`messages`; then **remove the public `contact` field** from listings (chat replaces it).
-  Reviews are RLS-gated on having a thread with the seller, so chat must exist for reviews to work.
-- Block + report UI against `blocks`/`reports`; moderator panel reads `reports`, sets `listings.hidden`.
-- Saved-search alerts that work when the page is closed (Supabase Edge Function + email, or push).
-- Photos: upload to Storage instead of base64 data URLs (today ≤3 photos, shrunk to ~640px, stored in the db).
-
-Decision made: moved to Vite + TypeScript before the Supabase work (done).
+**Gotchas learned:** profile writes use plain insert/update (clients only hold privileges on a column list, so
+`upsert` fails); the listings `created_at` is stamped by the database (send it only to bump); photo rows need the
+listing to exist first (save, then photos); Storage `remove()` needs a SELECT policy; never `await` Supabase calls
+inside `onAuthStateChange`.
 
 ## 5. Not built (deliberately)
 Payments/escrow (GCash/Maya/PayMongo – needs a business account + legal review), offers/negotiation (build on

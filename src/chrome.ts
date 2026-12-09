@@ -3,6 +3,7 @@ import { $, el, toast } from './util';
 import { state, active, myProfile, ratingOf } from './state';
 import { backend } from './backend';
 import { openProfile, openProfileForm } from './views/profile';
+import { openSignIn } from './views/auth';
 
 export function avatar(p: { name?: string; color?: string } | null | undefined, size: number) {
   const name = p?.name || '?';
@@ -29,7 +30,14 @@ export function updateMe() {
   m.textContent = '';
   const p = myProfile();
   if (p) m.append(el('button', { class: 'who', onclick: () => openProfile(state.myId), title: 'Your profile' }, avatar(p, 30), p.name));
-  else m.append(el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => {}) }, 'Sign up'));
+  else if (!state.user) m.append(el('button', { class: 'btn ghost sm', onclick: () => openSignIn() }, 'Sign in'));
+  else m.append(el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => {}) }, state.mode === 'live' ? 'Finish profile' : 'Sign up'));
+}
+
+/** Show the moderator button (and its count) only to moderators. */
+export function updateAdmin() {
+  $('adminBtn').style.display = state.isAdmin ? '' : 'none';
+  $('repN').textContent = String(state.reports.length);
 }
 
 export const updateFavBadge = () => { $('favN').textContent = String(state.favs.length); };
@@ -39,15 +47,22 @@ export function ready() {
   return true;
 }
 
-/** Run `next` once the visitor has a profile, asking them to create one first if needed. */
-export function guardProfile(next: () => void) {
+/** Run `next` once there is a signed-in person, asking them to sign in first if they are only browsing. */
+export function requireUser(next: () => void) {
   if (!ready()) return;
-  if (!myProfile()) openProfileForm(true, next); else next();
+  if (state.user) next(); else openSignIn(next);
+}
+
+/** Run `next` once the visitor has an account *and* a profile, asking for whichever is missing. */
+export function guardProfile(next: () => void) {
+  requireUser(() => { if (!myProfile()) openProfileForm(true, next); else next(); });
 }
 
 export function toggleFav(id: string) {
-  const i = state.favs.indexOf(id);
-  if (i >= 0) state.favs.splice(i, 1); else state.favs.push(id);
-  updateFavBadge();
-  void backend.saveFavs(state.favs.slice());
+  requireUser(() => {
+    const i = state.favs.indexOf(id);
+    if (i >= 0) state.favs.splice(i, 1); else state.favs.push(id);
+    updateFavBadge();
+    void backend.saveFavs(state.favs.slice()).catch(() => toast('Could not save that.'));
+  });
 }

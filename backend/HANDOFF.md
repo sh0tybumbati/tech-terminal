@@ -11,7 +11,7 @@ realtime, `listing-photos` bucket) and `../tests/rls.sql` checks it as fake user
 Remember: the page may only send `name, city, bio, color, agreed_terms_at` on profile writes, and only
 `read_at` on message updates; `hidden` and `created_at` are decided by the database.
 
-## Front-end work still to do (next session)
+## Front-end work (the table below is now implemented in `src/backend/supabase.ts`; kept for reference) (next session)
 The UI talks to storage through one object, `backend` (`src/backend/index.ts`, implementing `Backend`). Write `src/backend/supabase.ts` with the same methods:
 
 | `backend.…`        | Supabase call |

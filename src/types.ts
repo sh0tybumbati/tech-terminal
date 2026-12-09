@@ -33,6 +33,7 @@ export interface Profile {
   bio?: string;
   color?: string;
   joined?: number;
+  demo?: boolean; // seeded demo seller (never expires)
 }
 
 export interface Review { stars: number; text?: string; ts: number }
@@ -66,4 +67,6 @@ export interface Backend {
   saveFavs(ids: string[]): Promise<void>;
   saveSearches(list: SavedSearch[]): Promise<void>;
   deleteMine(): Promise<void>;
+  /** Re-read the moderator inbox (live backend only). */
+  refreshReports?(): Promise<void>;
 }

@@ -1,10 +1,10 @@
-// Browser smoke test: serves the built site (dist/) with `vite preview` and drives it with Playwright.
-//   npm run test:e2e        (builds first)
+// Browser smoke test of the localStorage DEMO build (dist-demo/, built without Supabase credentials).
+//   npm run build:demo && node tests/smoke.mjs
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import assert from 'node:assert';
 
-const server = await preview({ preview: { port: 4173, strictPort: true, open: false } });
+const server = await preview({ build: { outDir: 'dist-demo' }, preview: { port: 4173, strictPort: true, open: false } });
 const url = server.resolvedUrls.local[0];
 const b = await chromium.launch();
 try {

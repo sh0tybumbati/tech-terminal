@@ -13,8 +13,10 @@ export const state = {
   loaded: false,
   seen: false,
   prevIds: new Set<string>(),
-  store: null as null | 'local',
-  myId: 'local',
+  store: null as null | 'local' | 'supabase',
+  /** The signed-in person, or null for a visitor who is only browsing. The local demo always has one. */
+  user: null as null | { id: string; email?: string },
+  myId: '',
   mode: 'connecting' as 'connecting' | 'local' | 'live',
   isAdmin: false,
   profiles: {} as Record<string, Profile>,
@@ -47,6 +49,7 @@ export const hooks = {
   renderAll: () => {},
   updateMe: () => {},
   updateFavBadge: () => {},
+  updateAdmin: () => {},
 };
 
 export const live = (l: Listing) => l.status !== 'sold' && !state.hiddenIds.has(l.id) && (l.demo || Date.now() - l.createdAt < EXP_MS);

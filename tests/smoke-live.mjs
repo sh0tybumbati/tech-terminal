@@ -1,0 +1,46 @@
+// Browser smoke test of the LIVE build (dist/, talks to the real Supabase project) as an anonymous visitor.
+// Read-only: it browses and opens dialogs but never signs in or writes.   npm run build && node tests/smoke-live.mjs
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import assert from 'node:assert';
+
+const server = await preview({ preview: { port: 4174, strictPort: true, open: false } });
+const url = server.resolvedUrls.local[0];
+const b = await chromium.launch();
+try {
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errs.push(m.text()); });
+  await p.goto(url);
+  await p.waitForSelector('.r:not(.empty)', { timeout: 15000 });
+  assert.match(await p.textContent('#status'), /Live · \d+ phones/, 'live status');
+  assert.match(await p.textContent('#me'), /Sign in/, 'visitors are offered sign-in, not forced');
+  assert((await p.locator('.r:not(.empty)').count()) >= 6, 'board shows listings without signing in');
+  // a listing opens, and contact details are not handed to visitors
+  await p.locator('.r:not(.empty)').first().click();
+  assert.match(await p.textContent('.modal h2'), /\w+/);
+  await p.click('text=Show contact');
+  assert.match(await p.textContent('.modal h2'), /Sign in or create an account/, 'contact needs an account');
+  assert(!(await p.content()).includes('Viber 0900 000 0000'), 'no contact detail leaked into the page');
+  // posting asks for an account; both sign-in methods are offered
+  await p.keyboard.press('Escape');
+  await p.click('#sellBtn');
+  assert.match(await p.textContent('.modal h2'), /Sign in or create an account/);
+  assert(await p.locator('.modal >> text=Email code').count(), 'email-code option');
+  await p.click('.modal >> text=Password');
+  assert(await p.locator('.modal input[type=password]').count(), 'password option');
+  await p.keyboard.press('Escape');
+  // search works against live data
+  await p.fill('#q', 'galaxy');
+  await p.waitForTimeout(800);
+  assert((await p.locator('.r:not(.empty)').count()) >= 1, 'search finds galaxy phones');
+  assert.deepStrictEqual(errs, [], 'no page errors');
+  console.log('live smoke test passed');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  await b.close();
+  await server.close();
+}

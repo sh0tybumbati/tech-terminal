@@ -1,9 +1,9 @@
 import './styles.css';
 import { $ } from './util';
 import { state, gate, hooks } from './state';
-import { startLocal } from './backend/local';
+import { backend, startBackend } from './backend';
 import { renderBoard, tick } from './board';
-import { setStatus, updateFavBadge, updateMe, guardProfile } from './chrome';
+import { setStatus, updateAdmin, updateFavBadge, updateMe, guardProfile } from './chrome';
 import { isModalOpen, closeModal } from './modal';
 import { openInfo } from './views/info';
 import { openFavs } from './views/favs';
@@ -15,10 +15,11 @@ const renderAll = () => { renderBoard(); if (state.loaded) setStatus(); };
 hooks.renderAll = renderAll;
 hooks.updateMe = updateMe;
 hooks.updateFavBadge = updateFavBadge;
+hooks.updateAdmin = updateAdmin;
 
 // header + footer buttons
 document.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => { b.onclick = () => openInfo(b.dataset.i!); });
-$('adminBtn').onclick = () => openAdmin();
+$('adminBtn').onclick = async () => { await backend.refreshReports?.(); openAdmin(); };
 $('favBtn').onclick = openFavs;
 $('fBtn').onclick = openFilters;
 $('sellBtn').onclick = () => guardProfile(() => openSell());
@@ -38,8 +39,11 @@ $<HTMLInputElement>('q').addEventListener('input', (e) => { gate.q = (e.target a
 $('board').addEventListener('mouseenter', () => { gate.paused = true; });
 $('board').addEventListener('mouseleave', () => { gate.paused = false; });
 
-// go
-startLocal();
+// go: draw the empty board right away ("Loading…" tiles), then fill it once the backend is up
+renderAll();
+updateMe();
+await startBackend();
 updateMe();
 updateFavBadge();
+updateAdmin();
 renderAll();

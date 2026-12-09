@@ -77,6 +77,7 @@ export function startLocal() {
   let me = lsGet<string | null>('pg-me', null);
   if (!me) { me = 'u' + Math.random().toString(36).slice(2); lsSet('pg-me', me); }
   state.myId = me;
+  state.user = { id: me };
   const p = lsGet<typeof state.profiles[string] | null>('pg-profile', null);
   state.profiles = Object.assign({}, DEMO_PROFILES, p ? { [me]: p } : {});
   state.profilesReady = true;

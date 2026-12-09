@@ -6,6 +6,7 @@ import { $, el, hhmm, money, num, toast } from './util';
 import { isModalOpen } from './modal';
 import { backend } from './backend';
 import { openDetail } from './views/detail';
+import { requireUser } from './chrome';
 import { describeSearch, filterLabels, filtersActive as filtersActiveOf, passes } from './filter';
 
 // ---------- flip tiles ----------
@@ -222,12 +223,14 @@ export function clearSearch() {
 }
 
 export function saveCurrentSearch() {
-  const name = describeSearch(gate.q, gate.f);
-  if (state.searches.some((s) => s.name === name)) return toast('You already saved this search.');
-  if (state.searches.length >= 10) return toast('You can keep up to 10 saved searches.');
-  state.searches.push({ id: 's' + Date.now().toString(36), name, q: gate.q, f: JSON.parse(JSON.stringify(gate.f)) as Filters, ts: Date.now() });
-  void backend.saveSearches(state.searches);
-  toast('Saved. You’ll get an alert here when a new match is posted while the page is open.');
+  requireUser(() => {
+    const name = describeSearch(gate.q, gate.f);
+    if (state.searches.some((s) => s.name === name)) return toast('You already saved this search.');
+    if (state.searches.length >= 10) return toast('You can keep up to 10 saved searches.');
+    state.searches.push({ id: crypto.randomUUID(), name, q: gate.q, f: JSON.parse(JSON.stringify(gate.f)) as Filters, ts: Date.now() });
+    void backend.saveSearches(state.searches).catch(() => toast('Could not save that search.'));
+    toast('Saved. You\u2019ll get an alert here when a new match is posted while the page is open.');
+  });
 }
 
 function renderGate() {
