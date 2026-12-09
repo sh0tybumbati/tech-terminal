@@ -6,6 +6,10 @@
 <title>Tech Terminal – used phones</title>
 <meta name="description" content="Tech Terminal sells used phones. New stock appears live on a split-flap departure-board sign that pages through brands; message the store about any phone.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: https://*.supabase.co wss://*.supabase.co ws://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png">
+<link rel="manifest" href="%BASE_URL%manifest.webmanifest">
+<meta name="theme-color" content="#0a0e1f">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
@@ -38,6 +42,7 @@
   </div>
 </header>
 
+<div id="offline" role="status" hidden>You are offline. The stock shown may be out of date, and messages will not send until you reconnect.</div>
 <main class="wrap">
   <div class="rods"><i></i><i></i></div>
   <div class="board" id="board">
@@ -47,6 +52,8 @@
     <div class="plat"><div class="n">2</div><div class="l">Platform</div><div class="bar"></div></div>
   </div>
   <div class="intro"><div><div class="eyebrow"><i></i>Live board</div><h1>Next departures</h1><p>The store’s newest phones, live on the board. Tap a row for photos and details.</p></div></div>
+  <div class="notice" id="emptyNote" role="status" hidden></div>
+  <div class="notice" id="welcome" hidden></div>
   <section class="toolbar" aria-label="Search and filter">
     <div class="srow">
       <label class="search"><span data-ic="search"></span><input id="q" type="search" placeholder="Search phones, models, storage…" aria-label="Search phones" autocomplete="off"><kbd>/</kbd></label>

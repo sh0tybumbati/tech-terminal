@@ -27,6 +27,10 @@ try {
   assert.equal(await p.locator('.modal >> text=Show contact').count(), 0, 'no contact detail');
   assert.equal(await p.locator('.modal button:text-is("Report")').count(), 0, 'nothing to report: the store posts the stock');
   assert.equal(await p.locator('.modal >> text=Manage this phone').count(), 0, 'no admin tools for customers');
+  // keyboard focus stays inside the open dialog, forwards and backwards
+  for (let i = 0; i < 14; i++) { await p.keyboard.press('Tab'); assert(await p.evaluate(() => document.getElementById('modal').contains(document.activeElement)), 'Tab stays in the dialog'); }
+  for (let i = 0; i < 4; i++) { await p.keyboard.press('Shift+Tab'); assert(await p.evaluate(() => document.getElementById('modal').contains(document.activeElement)), 'Shift+Tab stays in the dialog'); }
+  assert.equal(await p.getAttribute('#back', 'aria-labelledby'), 'dlgTitle', 'the dialog is named by its heading');
   // the phone has its own link: the address, the tab title and "Copy link" follow it, and the link opens it in a fresh tab
   const phoneHash = await p.evaluate(() => location.hash);
   assert.match(phoneHash, /^#phone=[\w-]+$/, 'the open phone is in the address');

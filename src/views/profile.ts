@@ -1,6 +1,7 @@
 import { COLORS } from '../catalog';
 import { openMyPasses } from './pass';
-import { state, myProfile } from '../state';
+import { openInbox } from './chat';
+import { state, myProfile, unreadTotal } from '../state';
 import { el, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, show } from '../modal';
@@ -22,6 +23,7 @@ export function openAccount() {
       : 'The store sees this name (and contact, if you add one) when you message them about a phone.'),
     el('div', { class: 'acts' },
       live ? el('button', { class: 'btn ghost', onclick: async () => { closeModal(); await signOut(); toast('Signed out.'); } }, 'Sign out') : null,
+      el('button', { class: 'btn ghost', onclick: () => openInbox() }, state.isAdmin ? 'Customer messages' : 'My conversations', unreadTotal() ? el('span', { class: 'dot', style: 'margin-left:8px' }, String(unreadTotal())) : null),
       state.isAdmin ? null : el('button', { class: 'btn ghost', onclick: () => { void openMyPasses(); } }, 'My warranty passes'),
       el('button', { class: 'btn ghost', onclick: () => openProfileForm(false) }, 'Edit details'),
       el('button', { class: 'btn', onclick: closeModal }, 'Close')),

@@ -4,6 +4,7 @@ import { state, active, myProfile, unreadTotal } from './state';
 import { backend } from './backend';
 import { openAccount, openProfileForm } from './views/profile';
 import { openSignIn } from './views/auth';
+import { lsGet, lsSet } from './util';
 
 export function avatar(p: { name?: string; color?: string } | null | undefined, size: number) {
   const name = p?.name || '?';
@@ -20,7 +21,25 @@ export function setStatus() {
   s.className = 'pill ' + (state.mode === 'live' ? 'live' : 'demo');
   s.textContent = '';
   s.append(el('i'), state.mode === 'live' ? 'In stock · ' + active().length : (state.seedMode ? 'Static demo' : 'Offline demo'));
+  updateBanners();
   s.title = state.mode === 'live' ? 'New phones appear on the board the moment the store adds them.' : 'Sample stock is preloaded; anything you change stays in this browser only.';
+}
+
+const WELCOME_KEY = 'pg-welcome-dismissed';
+/** The two friendly notes under the board: a first-visit invitation to sign up, and an empty-shop message. */
+export function updateBanners() {
+  const w = $('welcome');
+  const show = state.mode === 'live' && state.loaded && !state.user && !lsGet<boolean>(WELCOME_KEY, false);
+  w.hidden = !show;
+  if (show && !w.firstChild) {
+    w.append(el('div', { class: 'nt' }, el('b', {}, 'New here?'), ' Browse freely. Create a free account to message the store, reserve a phone and save searches.'),
+      el('div', { class: 'na' }, el('button', { class: 'btn sm', onclick: () => openSignIn() }, 'Sign in or sign up'),
+        el('button', { class: 'linkbtn', onclick: () => { lsSet(WELCOME_KEY, true); w.hidden = true; } }, 'Not now')));
+  }
+  const e = $('emptyNote');
+  const empty = state.loaded && active().length === 0;
+  e.hidden = !empty;
+  e.textContent = empty ? (state.isAdmin ? 'The board is empty. Use “Add a phone” to put the first phone on it.' : 'No phones are on the board right now. New stock appears here the moment the store adds it, so check back soon, or sign in and message us about what you are after.') : '';
 }
 
 export function updateMe() {
@@ -30,6 +49,7 @@ export function updateMe() {
   if (p) m.append(el('button', { class: 'who', onclick: () => openAccount(), title: 'Your account' }, avatar(p, 32), el('span', { class: 'wn' }, p.name)));
   else if (!state.user) m.append(el('button', { class: 'btn ghost sm', onclick: () => openSignIn() }, 'Sign in'));
   else m.append(el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => {}) }, state.mode === 'live' ? 'Finish profile' : 'Sign up'));
+  updateBanners();
 }
 
 /** Admin-only controls: the stock manager and "Post a phone". Customers never see them. */

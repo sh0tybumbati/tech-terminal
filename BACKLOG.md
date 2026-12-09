@@ -43,7 +43,7 @@ Design (defaults chosen, change if wrong):
 - [x] A4 Bulk select in Manage store (hold, release, mark sold without a pass, remove)
 
 ## Customer ease & accessibility
-- [ ] C1 Account menu shows "My conversations" shortcut; clearer first-visit prompt to sign in
-- [ ] C2 Loading skeleton + friendly empty states; offline banner
-- [ ] C3 Accessibility pass (focus rings, contrast on the dark glass, board row labels, reduced-motion for bokeh drift)
-- [ ] C4 Installable PWA (manifest + icons), lazy-load photos
+- [x] C1 Account dialog has My conversations (with the unread count); first-visit "New here?" note for signed-out visitors (dismissable)
+- [x] C2 Friendly empty-shop note (different for admins), offline bar; the board already shows a loading state
+- [x] C3 Accessibility pass: axe scans of 20 screens in CI (0 serious), labels tied to fields, darker muted text, focus trap and dialog naming, reduced-motion parallax
+- [x] C4 Manifest, favicon and icons (add to home screen). No service worker on purpose (stale-cache risk), so no offline shell

@@ -245,7 +245,8 @@ try {
   assert.equal((await svc.storage.from('listing-photos').list(listingId)).data?.length ?? 0, 0, 'photo files deleted from storage');
   step('sold, then removed: rows and the stored photo are gone');
 
-  assert.deepStrictEqual(errs.filter((e) => !/403|406|Failed to load resource/.test(e)), [], 'no page errors');
+  const realErrs = errs.filter((e) => !/403|406|Failed to load resource/.test(e));
+  assert.deepStrictEqual(realErrs, [], 'page errors: ' + JSON.stringify(realErrs));
   console.log('live store test passed');
 } catch (e) {
   failed = true;

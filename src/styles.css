@@ -1,6 +1,6 @@
 /* ===== tokens ===== */
 :root{
-  --bg:#f5f6fa;--card:#fff;--text:#161b2e;--ink:#0e1222;--mut:#69728b;--line:#e7eaf3;--line2:#d6dbe9;
+  --bg:#f5f6fa;--card:#fff;--text:#161b2e;--ink:#0e1222;--mut:#586079;--line:#e7eaf3;--line2:#d6dbe9;
   --brand:#1b3580;--brand2:#3156c9;--brand-soft:#eaf0ff;--amber:#e8a83a;--amber-soft:#fff3d9;--ok:#1f9d57;--bad:#d63b2b;
   --case:#262a31;--case2:#1b1e24;--dark:#0e0f12;--panel:#1b3580;--dim:#b9c5ea;
   --r:14px;--r-lg:20px;
@@ -335,3 +335,12 @@ header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--
 .qchip{border:1px solid var(--line2);background:#fff;border-radius:99px;padding:5px 12px;font:600 12.5px/1.2 inherit;font-family:inherit;color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s}
 .qchip:hover{border-color:var(--brand2);background:#f4f7ff}
 .pgrid .prow{justify-content:flex-start}.pgrid .prow .m{flex:1}.pgrid .prow .a{margin-left:auto}
+
+/* ===== notices and the offline bar ===== */
+.notice{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0 0;padding:12px 16px;border-radius:14px;background:#0a0e1fa6;border:1px solid var(--gline);color:var(--on);font-size:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.notice[hidden]{display:none}
+.notice .nt{flex:1 1 280px;color:var(--on)}.notice .nt b{color:#fff}
+.notice .na{display:flex;gap:14px;align-items:center}.notice .linkbtn{color:var(--on-mut)}
+#offline{position:sticky;top:0;z-index:40;background:#7a2a1a;color:#fff;text-align:center;padding:8px 14px;font-size:13.5px;font-weight:500}
+#offline[hidden]{display:none}
+.modal .hint{text-shadow:none;color:var(--mut)}

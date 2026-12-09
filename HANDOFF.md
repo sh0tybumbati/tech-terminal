@@ -40,6 +40,7 @@ supabase/config.jsonc        Supabase CLI config; `supabase config push` applies
 tests/logic.test.ts, mapping.test.ts, legal.test.ts   vitest unit tests
 tests/smoke.mjs              Playwright test of the demo build (customer + admin flows)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
+tests/a11y.mjs, a11y-live.mjs   axe accessibility scans in CI (serious/critical fail the build)
 tests/live-store.mjs         end-to-end against the live project: 2 admins + customers (secret key; not in CI)
 tests/rls.sql                115 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser tests, then deploy to Pages on main

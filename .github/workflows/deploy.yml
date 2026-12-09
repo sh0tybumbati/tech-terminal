@@ -31,6 +31,8 @@ jobs:
       - run: npm run build:demo   # same app without Supabase credentials = the localStorage demo
       - run: node tests/smoke.mjs        # demo build: customer + admin flows
       - run: node tests/smoke-live.mjs   # live build as an anonymous visitor (read-only against Supabase)
+      - run: node tests/a11y.mjs         # axe scan of the main screens (demo build): fails on serious problems
+      - run: node tests/a11y-live.mjs    # axe scan of the signed-out page and the sign-in dialog
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

@@ -1,0 +1,51 @@
+// Accessibility scan (axe-core) of the main screens of the demo build: the page, a phone, the admin dialogs, chat,
+// the warranty pass and the info pages. Fails on any serious or critical problem. Needs `npm run build:demo` first.
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import AxeBuilder from '@axe-core/playwright';
+
+const server = await preview({ build: { outDir: 'dist-demo' }, preview: { port: 4175, strictPort: true, open: false } });
+const b = await chromium.launch();
+const p = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+const url = server.resolvedUrls.local[0];
+let bad = 0;
+async function scan(name, include) {
+  await p.waitForTimeout(450); // let a dialog's entrance animation finish: axe would measure half-faded colours
+  let q = new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']);
+  if (include) q = q.include(include);
+  const r = await q.analyze();
+  const hard = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  const soft = r.violations.filter((v) => !hard.includes(v));
+  for (const v of hard) { bad++; console.log(`✗ ${name}: [${v.impact}] ${v.id}: ${v.help} (${v.nodes.length})\n    ${v.nodes.slice(0, 3).map((n) => n.target.join(' ') + (v.id === 'color-contrast' ? '  ' + (n.any[0]?.data ? `${n.any[0].data.fgColor} on ${n.any[0].data.bgColor} = ${n.any[0].data.contrastRatio} (need ${n.any[0].data.expectedContrastRatio})` : '') : '')).join('\n    ')}`); }
+  for (const v of soft) console.log(`· ${name}: [${v.impact}] ${v.id}: ${v.help} (${v.nodes.length})`);
+  if (!r.violations.length) console.log('✓ ' + name);
+}
+try {
+  await p.goto(url); await p.waitForSelector('.r:not(.empty)'); await p.waitForTimeout(2500);
+  await scan('home');
+  await p.locator('.r:not(.empty)').first().click(); await p.waitForSelector('.modal h2');
+  await scan('phone detail', '#modal');
+  await p.click('.modal >> text=Reserve this phone');
+  await p.fill('input[placeholder="What should the store call you?"]', 'Test'); await p.check('.modal input[type=checkbox]');
+  await scan('profile form', '#modal');
+  await p.click('text=Create profile'); await p.waitForSelector('.composer');
+  await scan('chat (customer)', '#modal');
+  await p.fill('.modal textarea', 'Is this available?'); await p.click('.modal button:text-is("Send")'); await p.waitForTimeout(300);
+  await p.keyboard.press('Escape');
+  await p.click('#me button'); await scan('account', '#modal'); await p.keyboard.press('Escape');
+  await p.click('#fBtn'); await scan('filters', '#modal'); await p.keyboard.press('Escape');
+  await p.click('#favBtn'); await scan('saved phones', '#modal'); await p.keyboard.press('Escape');
+  for (const k of ['terms', 'privacy', 'safety']) { await p.click(`[data-i="${k}"]`); await scan('info: ' + k, '#modal'); await p.keyboard.press('Escape'); }
+  await p.click('#roleBtn'); await p.waitForTimeout(300);
+  await p.click('#msgBtn'); await scan('inbox (admin)', '#modal'); await p.click('.modal .chatrow'); await scan('chat (admin, quick replies)', '#modal'); await p.keyboard.press('Escape');
+  await p.click('#adminBtn'); await p.waitForTimeout(700); await scan('manage store: stock', '#modal');
+  for (const t of ['Passes', 'Team', 'Activity']) { await p.click(`.modal .tab:text-is("${t}")`); await p.waitForTimeout(400); await scan('manage store: ' + t.toLowerCase(), '#modal'); }
+  await p.click('.modal .tab:text-is("Stock")');
+  await p.locator('.modal .prow').first().locator('button:text-is("Sold")').click(); await scan('sale dialog', '#modal');
+  await p.selectOption('.modal select[aria-label="Buyer"]', 'walk'); await p.fill('.modal input[placeholder="Buyer’s name"]', 'Maria Santos');
+  await p.click('.modal button:text-is("Sell and issue pass")'); await p.waitForSelector('.modal .pass'); await scan('warranty pass', '#modal');
+  await p.keyboard.press('Escape');
+  await p.click('#sellBtn'); await scan('add a phone', '#modal');
+  console.log(bad ? `\n${bad} serious accessibility problem(s)` : '\naccessibility scan passed');
+  if (bad) process.exitCode = 1;
+} catch (e) { console.error(e); process.exitCode = 1; } finally { await b.close(); await server.close(); }

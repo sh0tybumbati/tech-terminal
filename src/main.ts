@@ -5,7 +5,7 @@ import { state, gate, hooks } from './state';
 import { startBackend } from './backend';
 import { renderBoard, tick } from './board';
 import { setStatus, updateAdmin, updateFavBadge, updateMe, updateMsgBadge, requireUser } from './chrome';
-import { isModalOpen, closeModal } from './modal';
+import { isModalOpen, closeModal, trapTab } from './modal';
 import { openInfo } from './views/info';
 import { openFavs } from './views/favs';
 import { setDemoRole } from './backend/local';
@@ -42,15 +42,21 @@ $('msgBtn').onclick = () => requireUser(() => openInbox());
 $('fBtn').onclick = openFilters;
 $('sellBtn').onclick = () => { if (state.isAdmin) openSell(); };
 
+// offline banner
+const offline = () => { $('offline').hidden = navigator.onLine; };
+addEventListener('online', offline); addEventListener('offline', offline); offline();
+
 // the terminal behind the page drifts a little as you scroll, so the sign feels like it hangs in front of it
 let py = 0;
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); // no parallax for people who asked for less motion
 addEventListener('scroll', () => {
-  if (py) return;
+  if (py || calm.matches) return;
   py = requestAnimationFrame(() => { py = 0; document.documentElement.style.setProperty('--py', String(Math.min(scrollY * 0.08, 48))); });
 }, { passive: true });
 
 // keyboard: Esc closes, "/" focuses search, Enter/Space opens a focused board row
 document.addEventListener('keydown', (e) => {
+  trapTab(e);
   if (e.key === 'Escape' && isModalOpen()) closeModal();
   if (e.key === '/' && !isModalOpen() && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '')) { e.preventDefault(); $('q').focus(); }
   const a = document.activeElement as HTMLElement | null;
