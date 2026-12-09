@@ -1,4 +1,5 @@
 import { COLORS } from '../catalog';
+import { openMyPasses } from './pass';
 import { state, myProfile } from '../state';
 import { el, toast } from '../util';
 import { backend } from '../backend';
@@ -21,10 +22,11 @@ export function openAccount() {
       : 'The store sees this name (and contact, if you add one) when you message them about a phone.'),
     el('div', { class: 'acts' },
       live ? el('button', { class: 'btn ghost', onclick: async () => { closeModal(); await signOut(); toast('Signed out.'); } }, 'Sign out') : null,
+      state.isAdmin ? null : el('button', { class: 'btn ghost', onclick: () => { void openMyPasses(); } }, 'My warranty passes'),
       el('button', { class: 'btn ghost', onclick: () => openProfileForm(false) }, 'Edit details'),
       el('button', { class: 'btn', onclick: closeModal }, 'Close')),
     el('div', { style: 'margin-top:22px;padding-top:14px;border-top:1px solid var(--line)' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Privacy'),
-      el('p', { class: 'sub' }, 'Deletes your profile, your conversations with the store, and your saved phones and searches. This can’t be undone.'),
+      el('p', { class: 'sub' }, 'Deletes your profile, your conversations with the store, your saved phones and searches, and your warranty passes (save or print them first if you need them). This can’t be undone.'),
       confirmBtn('Delete my profile & data', 'danger', async () => { await backend.deleteMine(); closeModal(); toast('Your data was deleted.'); })),
   ]);
 }

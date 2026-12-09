@@ -183,6 +183,38 @@ try {
   await p1.keyboard.press('Escape');
   step('team: add by email works, unknown email is refused politely');
 
+  // ---- admin sells the phone to the customer: warranty boarding pass ----
+  await pc.keyboard.press('Escape');
+  await p2.keyboard.press('Escape'); // close the chat they were answering in
+  await find(p2, model);
+  await p2.locator('.r:not(.empty)').first().click();
+  await p2.click('.modal >> text=Mark sold');
+  await p2.waitForSelector('.modal select[aria-label="Customer"]');
+  assert.match(await p2.textContent('.modal select[aria-label="Customer"]'), /Cora Customer · asked about this phone/, 'the customer who asked is offered first');
+  await p2.selectOption('.modal select[aria-label="Warranty"]', '30');
+  await p2.click('.modal button:text-is("Sell and issue pass")');
+  await p2.waitForSelector('.modal .pass', { timeout: 15000 });
+  const passText = await p2.textContent('.modal .pass');
+  assert.match(passText, /CORA CUSTOMER/); assert.match(passText, /30 DAYS/);
+  const slip = await one(svc.from('warranty_slips').select('*').eq('listing_id', listingId).single());
+  assert.equal(slip.customer_id, C.id); assert.equal(slip.customer_email, C.email); assert.equal(slip.warranty_days, 30);
+  assert.equal((await one(svc.from('listings').select('status').eq('id', listingId).single())).status, 'sold', 'selling marks the phone sold');
+  assert(passText.includes(slip.code), 'the pass on screen carries the stored number');
+  // the email function is live; without a provider key it says so instead of failing
+  await p2.click('.modal button:text-is("Email it")');
+  await p2.waitForSelector('.modal >> text=/not set up yet|Emailed to/', { timeout: 15000 });
+  step('sold to the customer: pass issued, phone marked sold, email function answers');
+  await p2.keyboard.press('Escape');
+  // the customer sees their pass; another customer's API view cannot
+  await pc.click('#me button');
+  await pc.click('.modal button:text-is("My warranty passes")');
+  await pc.waitForSelector('.modal .prow >> text=' + slip.code, { timeout: 15000 });
+  const dd = createClient(url, pub, { auth: { persistSession: false } });
+  await one(dd.auth.signInWithPassword({ email: D.email, password: pw }));
+  assert.equal((await one(dd.from('warranty_slips').select('id'))).length, 0, 'another customer cannot read the pass');
+  step('the customer sees the pass in their account; others cannot');
+  await pc.keyboard.press('Escape');
+
   // ---- customer deletes their data ----
   await pc.keyboard.press('Escape');
   await pc.click('#me button');
@@ -192,14 +224,10 @@ try {
   assert.equal((await one(svc.from('threads').select('id').eq('buyer_id', C.id))).length, 0, 'their conversation is gone');
   assert.equal((await one(svc.from('profiles').select('id').eq('id', C.id))).length, 0, 'their profile is gone');
   assert.equal((await one(svc.from('listings').select('id').eq('id', listingId))).length, 1, 'the stock is untouched');
+  assert.equal((await one(svc.from('warranty_slips').select('id').eq('listing_id', listingId))).length, 0, 'their warranty pass went with their data');
   step('customer erased their data; the stock stayed');
 
-  // ---- admin marks it sold (it leaves the board for everyone) and removes it (photo goes too) ----
-  await find(p1, model);
-  await p1.locator('.r:not(.empty)').first().click();
-  await p1.click('.modal >> text=Mark sold');
-  await p1.waitForSelector('.modal', { state: 'hidden', timeout: 10000 }).catch(() => {});
-  assert.equal((await one(svc.from('listings').select('status').eq('id', listingId).single())).status, 'sold');
+  // ---- admin removes the (already sold) phone: photo goes too ----
   await p1.click('#adminBtn');
   await p1.locator('.modal .prow', { hasText: model }).click();
   await p1.click('.modal >> text=Remove');

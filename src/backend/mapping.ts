@@ -1,5 +1,5 @@
 // Pure conversions between Supabase rows and the UI's types (unit tested; no network here).
-import type { Listing, Message, Profile, SavedSearch, Filters, Thread } from '../types';
+import type { Listing, Message, Profile, SavedSearch, Filters, Slip, Thread } from '../types';
 
 export interface ListingRow {
   id: string; brand: string; model: string; year: number | null; storage: string; price: number;
@@ -12,7 +12,21 @@ export interface SearchRow { id: string; name: string; query: { q?: string; f?: 
 export interface ThreadRow { id: string; listing_id: string; buyer_id: string; created_at: string }
 export interface MessageRow { id: number | string; thread_id: string; sender_id: string; body: string; created_at: string; read_at: string | null }
 
+export interface SlipRow {
+  id: string; code: string; listing_id: string | null; customer_id: string | null; customer_name: string; customer_email: string | null;
+  brand: string; model: string; storage: string | null; color: string | null; imei: string | null; price: number | null;
+  sold_at: string; warranty_label: string; warranty_days: number; expires_at: string; emailed_at: string | null; email_error: string | null;
+}
+export const SLIP_COLUMNS = 'id,code,listing_id,customer_id,customer_name,customer_email,brand,model,storage,color,imei,price,sold_at,warranty_label,warranty_days,expires_at,emailed_at,email_error';
+
 const ms = (iso: string) => new Date(iso).getTime();
+
+export const rowToSlip = (r: SlipRow): Slip => ({
+  id: r.id, code: r.code, listingId: r.listing_id ?? undefined, customerId: r.customer_id ?? undefined,
+  name: r.customer_name, email: r.customer_email ?? undefined, brand: r.brand, model: r.model, storage: r.storage ?? undefined,
+  color: r.color ?? undefined, imei: r.imei ?? undefined, price: r.price ?? undefined, soldAt: ms(r.sold_at), label: r.warranty_label,
+  days: r.warranty_days, expiresAt: ms(r.expires_at), emailedAt: r.emailed_at ? ms(r.emailed_at) : undefined, emailError: r.email_error ?? undefined,
+});
 
 export function rowToListing(r: ListingRow): Listing {
   return {

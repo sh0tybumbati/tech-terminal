@@ -265,3 +265,45 @@ footer .linkbtn{color:var(--on-mut);text-decoration:none;font-weight:500}footer 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--on)}header .btn.ghost:hover{border-color:#ffffff80}
+
+/* ===== warranty boarding pass ===== */
+.passwrap{margin:14px 0 4px}
+.pass{display:flex;border-radius:18px;overflow:hidden;color:#f5f1e6;background:linear-gradient(135deg,#14214f,#0d1635 70%);box-shadow:var(--sh-lg),0 0 0 1px #ffffff1a inset;font-family:"DejaVu Sans Mono",Menlo,Consolas,monospace}
+.pass .pmain{flex:1 1 auto;min-width:0;padding:18px 20px 14px}
+.pass .pstub{flex:0 0 190px;position:relative;padding:18px 16px 14px;background:linear-gradient(160deg,#e8a83a,#d18a1d);color:#2a1d00;display:flex;flex-direction:column;gap:9px;border-left:2px dashed #0d163577}
+.pass .pcut{position:absolute;left:-10px;top:-10px;bottom:-10px;width:0}
+.pass .pcut:before,.pass .pcut:after{content:"";position:absolute;left:-1px;width:18px;height:18px;border-radius:50%;background:var(--bgcut,#fff);transform:translateX(-50%)}
+.pass .pcut:before{top:0}.pass .pcut:after{bottom:0}
+.pass .phd{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-family:Inter,system-ui,sans-serif}
+.pass .phd b{display:block;letter-spacing:1.6px;font-size:14px}.pass .phd small{color:#aab6e6;font-size:11.5px;letter-spacing:.6px}
+.pass .plogo{width:34px;height:34px;border-radius:9px;background:#0a0f26;color:#fff;display:grid;grid-auto-flow:column;place-content:center;font-weight:800;font-size:16px;box-shadow:0 0 0 1px #ffffff22 inset}.pass .plogo i{font-style:normal;color:#e8a83a}
+.pass .pkind{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:1.4px;padding:5px 10px;border-radius:99px;background:#e8a83a;color:#2a1d00}
+.pass.expired .pkind{background:#5b6280;color:#fff}.pass.expired{filter:saturate(.5)}
+.pass .pf{min-width:0}.pass .pf small{display:block;font-size:10px;letter-spacing:1.2px;color:#8f9bd0;text-transform:uppercase;font-family:Inter,system-ui,sans-serif;font-weight:600}
+.pass .pf b{display:block;font-size:15px;letter-spacing:.6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pass .prow2{display:flex;gap:18px;margin-bottom:14px}.pass .prow2 .grow{flex:1;min-width:0}
+.pass .proute{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid #ffffff1f;border-bottom:1px solid #ffffff1f;margin-bottom:12px}
+.pass .proute>div{min-width:0}.pass .proute .r{text-align:right;margin-left:auto}
+.pass .proute .big{display:block;font-size:34px;letter-spacing:3px;line-height:1;color:#fff}
+.pass .proute small{display:block;margin-top:5px;font-size:11px;letter-spacing:.8px;color:#aab6e6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pass .plane svg{transform:rotate(45deg)}
+.pass .plane{flex:1;display:flex;justify-content:center;color:#e8a83a;border-bottom:2px dotted #e8a83a66;padding-bottom:2px;min-width:30px}
+.pass .pgrid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.pass .pbar small{display:block;margin-top:6px;font:500 10.5px Inter,system-ui,sans-serif;color:#aab6e6;letter-spacing:.3px}
+.pass .pbar svg{display:block;max-width:100%;height:40px}
+.pass .pstub .pf small{color:#6b4a0a}.pass .pstub .pf b{font-size:13px;color:#2a1d00}
+.pass .pstub .pbar{margin-top:auto}.pass .pstub .pbar small{color:#4a3306;font-family:"DejaVu Sans Mono",monospace;font-size:10px}.pass .pstub .pbar svg{height:30px;color:#2a1d00}.pass .pstub svg rect{fill:#2a1d00}
+@media(max-width:640px){
+  .pass{flex-direction:column}.pass .pstub{flex:none;border-left:0;border-top:2px dashed #0d163577;flex-direction:row;flex-wrap:wrap;gap:8px 16px}
+  .pass .pcut{left:0;right:0;top:-10px;bottom:auto;height:0;width:auto}.pass .pcut:before,.pass .pcut:after{top:-9px;bottom:auto;transform:translateY(0)}.pass .pcut:before{left:-9px}.pass .pcut:after{left:auto;right:-9px}
+  .pass .pgrid4{grid-template-columns:repeat(2,minmax(0,1fr))}.pass .proute .big{font-size:26px}
+  .pass .pstub .pbar{flex:1 1 100%}
+}
+@media print{
+  body.printing-pass{background:#fff!important}
+  body.printing-pass .terminal,body.printing-pass header,body.printing-pass .wrap,body.printing-pass footer,body.printing-pass #toast,body.printing-pass .mx,body.printing-pass .modal>*:not(.passwrap){display:none!important}
+  body.printing-pass .back{position:static!important;display:block!important;background:none!important;backdrop-filter:none!important;padding:0!important;overflow:visible!important}
+  body.printing-pass .modal{box-shadow:none!important;max-width:none!important;padding:0!important;animation:none!important;background:none!important}
+  body.printing-pass .pass{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-shadow:none}
+  body.printing-pass .pass .pcut:before,body.printing-pass .pass .pcut:after{--bgcut:#fff}
+}

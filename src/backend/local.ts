@@ -1,6 +1,6 @@
 // Demo data layer: everything lives in this browser's localStorage. There is no second person to talk to, so the
 // demo lets you flip between seeing the store as a customer and as an admin (header button) and answers yourself.
-import type { ActivityEntry, Backend, Message, PrivateInfo, Thread } from '../types';
+import type { ActivityEntry, Backend, Message, PrivateInfo, Slip, Thread } from '../types';
 import { state, hooks, viewer } from '../state';
 import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
@@ -98,6 +98,30 @@ export const localBackend: Backend = {
     delete state.messages[threadId];
     chatChanged();
   },
+  async slips() {
+    const all = lsGet<Slip[]>('pg-slips', []);
+    return (state.isAdmin ? all : all.filter((s) => s.customerId === state.myId)).sort((a, b) => b.soldAt - a.soldAt);
+  },
+  async issueSlip(s) {
+    const l = state.listings.find((x) => x.id === s.listingId);
+    if (!l) throw new Error('That phone is no longer in the stock');
+    if (l.status === 'sold') throw new Error('That phone is already sold');
+    const mine = s.customerId ? state.profiles[s.customerId] : undefined;
+    const name = (mine?.name ?? s.name ?? '').trim();
+    if (!name) throw new Error('Enter the buyer’s name');
+    const priv = lsGet<Record<string, PrivateInfo>>('pg-private', {})[l.id];
+    const now = Date.now();
+    const slip: Slip = {
+      id: newId('s'), code: 'TT-' + Math.random().toString(16).slice(2, 6).toUpperCase().padEnd(4, '0') + '-' + Math.random().toString(16).slice(2, 6).toUpperCase().padEnd(4, '0'),
+      listingId: l.id, customerId: s.customerId, name, email: s.email?.trim() || undefined, brand: l.brand, model: l.model, storage: l.storage, color: l.color,
+      imei: priv?.imei, price: l.price, soldAt: now, label: s.label || s.days + '-day store warranty', days: s.days, expiresAt: now + s.days * 86400000,
+    };
+    lsSet('pg-slips', [slip, ...lsGet<Slip[]>('pg-slips', [])]);
+    await localBackend.save({ ...l, status: 'sold', soldAt: now });
+    logActivity('issued a warranty pass', l.brand + ' ' + l.model, slip.code + ' for ' + name);
+    return slip;
+  },
+  async emailSlip() { return { sent: false, reason: 'Email is not available in the demo. On the live store it sends the pass to the buyer.' }; },
   async activity() { return lsGet<ActivityEntry[]>('pg-activity', []); },
   async team() { return [{ id: DEMO_ADMIN, email: 'you (demo admin)', name: state.profiles[state.myId]?.name }]; },
   async setAdmin() { throw new Error('The offline demo has a single admin: you.'); },
@@ -107,6 +131,7 @@ export const localBackend: Backend = {
     state.searches = [];
     state.threads = []; state.messages = {};
     hooks.updateMsgBadge();
+    lsSet('pg-slips', lsGet<Slip[]>('pg-slips', []).filter((s) => s.customerId !== state.myId));
     for (const k of ['pg-profile', 'pg-favs', 'pg-searches', 'pg-threads', 'pg-messages']) {
       try { localStorage.removeItem(k); } catch { /* ignore */ }
     }

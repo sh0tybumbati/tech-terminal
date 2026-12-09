@@ -146,9 +146,26 @@ try {
   await p.click('.modal button:text-is("Release hold")');
   await p.waitForTimeout(300);
   await p.click('#adminBtn');
+  // selling asks who bought it and issues a boarding-pass warranty
   await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Sold")').click();
-  await p.waitForTimeout(500);
+  await p.waitForSelector('.modal select[aria-label="Buyer"]');
+  await p.selectOption('.modal select[aria-label="Buyer"]', 'walk');
+  await p.click('.modal button:text-is("Sell and issue pass")');
+  assert.match(await p.textContent('.modal .err'), /buyer’s name/, 'a walk-in needs a name');
+  await p.selectOption('.modal select[aria-label="Buyer"]', 'acct');
+  assert.match(await p.textContent('.modal select[aria-label="Customer"]'), /Test/, 'the customer who messaged is offered');
+  await p.selectOption('.modal select[aria-label="Warranty"]', '90');
+  await p.click('.modal button:text-is("Sell and issue pass")');
+  await p.waitForSelector('.modal .pass');
+  const pass = await p.textContent('.modal .pass');
+  assert.match(pass, /TT-[0-9A-F]{4}-[0-9A-F]{4}/, 'the pass has a number');
+  assert.match(pass, /3 MONTHS/); assert.match(pass, /TEST/); assert.equal(await p.locator('.modal .pass svg[aria-label^="Barcode"]').count(), 2, 'barcode on the pass and the stub');
+  await p.keyboard.press('Escape');
+  await p.click('#adminBtn');
   assert.match(await p.textContent('.modal'), /45,678 · .*sold/, 'marked sold');
+  await p.click('.modal .tab:text-is("Passes")');
+  await p.waitForSelector('.modal .prow >> text=Test');
+  assert.match(await p.textContent('.modal'), /iPhone/, 'the pass is listed for admins');
   await p.keyboard.press('Escape');
   // back to the customer: the reply arrives as "the store", unread
   await p.fill('#q', '');
@@ -161,6 +178,15 @@ try {
   await p.waitForSelector('.modal .bub:not(.me) >> text=Yes, come by today.');
   await p.keyboard.press('Escape');
   assert.equal(await p.textContent('#msgN'), '0', 'reading it clears the badge');
+  // the buyer finds their pass in their account
+  await p.click('#me button');
+  await p.click('.modal button:text-is("My warranty passes")');
+  await p.waitForSelector('.modal .prow >> text=TT-');
+  await p.locator('.modal .prow').first().click();
+  await p.waitForSelector('.modal .pass');
+  assert.match(await p.textContent('.modal'), /Print \/ save as PDF/);
+  assert.equal(await p.locator('.modal button:text-is("Email it")').count(), 0, 'customers cannot email passes');
+  await p.keyboard.press('Escape');
 
   assert.deepStrictEqual(errs, [], 'no page errors');
   console.log('smoke test passed');

@@ -52,6 +52,16 @@ export interface Filters {
 export interface SavedSearch { id: string; name: string; q: string; f: Filters; ts: number }
 
 export interface ActivityEntry { id: string; at: number; who: string; action: string; subject?: string; detail?: string }
+/** A warranty boarding pass: a snapshot of one sale. */
+export interface Slip {
+  id: string; code: string; listingId?: string; customerId?: string;
+  name: string; email?: string;
+  brand: string; model: string; storage?: string; color?: string; imei?: string; price?: number;
+  soldAt: number; label: string; days: number; expiresAt: number;
+  emailedAt?: number; emailError?: string;
+}
+export interface SaleInput { listingId: string; customerId?: string; name?: string; email?: string; days: number; label: string }
+export interface EmailResult { sent: boolean; reason?: string }
 export interface PrivateInfo { imei?: string; cost?: number; note?: string }
 
 /** Everything the UI needs from a data layer. The demo implements it on localStorage. */
@@ -81,6 +91,12 @@ export interface Backend {
   deleteThread(threadId: string): Promise<void>;
   // team (admins only)
   team(): Promise<TeamMember[]>;
+  /** Warranty passes: a customer gets their own, an admin gets all. */
+  slips(): Promise<Slip[]>;
+  /** Sell a phone to a buyer and issue their pass (marks the phone sold). */
+  issueSlip(s: SaleInput): Promise<Slip>;
+  /** Email a pass to its buyer (admins). Not sent when email is not set up yet. */
+  emailSlip(id: string): Promise<EmailResult>;
   /** Who changed what (admins only), newest first. */
   activity(): Promise<ActivityEntry[]>;
   setAdmin(email: string, on: boolean): Promise<void>;

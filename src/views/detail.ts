@@ -6,6 +6,7 @@ import { closeModal, confirmBtn, hasLiveModal, phoneArt, show } from '../modal';
 import { guardProfile, storeAvatar, toggleFav } from '../chrome';
 import { messageStore } from './chat';
 import { openSell } from './sell';
+import { openSale } from './sale';
 import { icon } from '../icons';
 
 export function openDetail(id: string, silent?: boolean) {
@@ -72,7 +73,7 @@ function adminTools(id: string) {
       el('button', { class: 'btn sec sm', onclick: () => openSell(l) }, 'Edit'),
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on the board'); closeModal(); } }, 'Back on sale')
-        : el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'sold', soldAt: Date.now() }); toast('Marked as sold'); closeModal(); } }, 'Mark sold'),
+        : el('button', { class: 'btn sec sm', onclick: () => openSale(l) }, 'Mark sold'),
       l.status === 'active' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'reserved' }); toast('Reserved: marked on hold'); closeModal(); } }, 'Reserve') : null,
       l.status === 'reserved' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active' }); toast('Hold released'); closeModal(); } }, 'Release hold') : null,
       l.status !== 'sold' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, createdAt: Date.now() }); toast('Moved to the top of the board'); closeModal(); } }, 'Move to top') : null,

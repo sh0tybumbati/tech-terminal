@@ -50,7 +50,7 @@ do $t$
 declare
   a uuid := gen_random_uuid(); a2 uuid := gen_random_uuid(); b uuid := gen_random_uuid();
   c uuid := gen_random_uuid(); d uuid := gen_random_uuid();
-  lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
+  lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
   n int; s text;
 begin
   insert into auth.users (id, aud, role, email) values
@@ -270,6 +270,29 @@ begin
     exists (select 1 from storage.buckets where id = 'listing-photos' and file_size_limit <= 2097152 and allowed_mime_types @> array['image/jpeg'] and not allowed_mime_types @> array['text/html']));
   n := pg_temp.c(a, format($q$select count(*) from (select public.admin_set(%L, false)) x$q$, 'a@rls.test'));
   perform pg_temp.rec('an admin cannot remove themselves', n = -1, coalesce(current_setting('t.err', true), ''));
+
+  -- ============ 6d. warranty boarding passes ============
+  perform pg_temp.w(a, format($q$insert into public.listings (id, brand, model, storage, price, condition) values (%L, 'Apple', 'iPhone Pass', '128GB', 30000, 'A')$q$, lst3));
+  perform pg_temp.w(a, format($q$insert into public.listing_private (listing_id, imei) values (%L, '490154203237518')$q$, lst3));
+  n := pg_temp.c(c, format($q$select count(*) from (select public.issue_warranty_slip(%L, %L, 'Eve', 'eve@x.test', 7, null)) x$q$, lst3, c));
+  perform pg_temp.rec('a customer cannot issue a pass', n = -1, coalesce(current_setting('t.err', true), ''));
+  n := pg_temp.c(a, format($q$select count(*) from (select public.issue_warranty_slip(%L, %L, null, null, 30, '30-day store warranty')) x$q$, lst3, c));
+  perform pg_temp.rec('an admin can sell a phone to a customer and issue a pass', n = 1, coalesce(current_setting('t.err', true), ''));
+  perform pg_temp.rec('...which marks the phone sold', exists (select 1 from public.listings where id = lst3 and status = 'sold'));
+  perform pg_temp.rec('...and snapshots the buyer, IMEI and expiry', exists (select 1 from public.warranty_slips
+    where listing_id = lst3 and customer_id = c and customer_name = 'Carla' and imei = '490154203237518' and customer_email = 'c@rls.test'
+      and expires_at > now() + interval '29 days' and code ~ '^TT-[0-9A-F]{4}-[0-9A-F]{4}$'));
+  perform pg_temp.rec('the buyer reads their own pass', pg_temp.c(c, format('select count(*) from public.warranty_slips where listing_id = %L', lst3)) = 1);
+  perform pg_temp.rec('another customer cannot read it', pg_temp.c(b, format('select count(*) from public.warranty_slips where listing_id = %L', lst3)) = 0);
+  perform pg_temp.rec('a visitor cannot read it', coalesce(pg_temp.c(null, 'select count(*) from public.warranty_slips'), -1) <= 0);
+  perform pg_temp.rec('every admin can read it', pg_temp.c(a2, format('select count(*) from public.warranty_slips where listing_id = %L', lst3)) = 1);
+  n := pg_temp.c(a, format($q$select count(*) from (select public.issue_warranty_slip(%L, %L, null, null, 30, null)) x$q$, lst3, c));
+  perform pg_temp.rec('a sold phone cannot be sold twice', n = -1, coalesce(current_setting('t.err', true), ''));
+  n := pg_temp.w(a, $q$insert into public.warranty_slips (code, customer_name, brand, model, warranty_label, warranty_days, expires_at) values ('TT-FAKE-0000', 'x', 'x', 'x', 'x', 1, now())$q$);
+  perform pg_temp.rec('not even an admin can write a pass directly', n = -1, 'rows ' || n);
+  n := pg_temp.w(c, format($q$update public.warranty_slips set warranty_days = 3650 where listing_id = %L$q$, lst3));
+  perform pg_temp.rec('a customer cannot stretch their own warranty', n = -1 or n = 0, 'rows ' || n);
+  perform pg_temp.rec('the issue is in the activity log', exists (select 1 from public.admin_log where action = 'issued a warranty pass' and admin_id = a));
 
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',

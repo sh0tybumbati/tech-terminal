@@ -41,7 +41,7 @@ tests/logic.test.ts, mapping.test.ts, legal.test.ts   vitest unit tests
 tests/smoke.mjs              Playwright test of the demo build (customer + admin flows)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
 tests/live-store.mjs         end-to-end against the live project: 2 admins + customers (secret key; not in CI)
-tests/rls.sql                103 RLS checks as fake users on the live project (rolled back)
+tests/rls.sql                115 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser tests, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
 backend/HANDOFF.md           backend notes (call-mapping table etc.; written for the peer-to-peer version)
@@ -75,6 +75,7 @@ Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
 - `listings.warranty` (public text) and status `active | reserved | sold` (reserved = on hold, still on the board, dimmed). `listing_private` (IMEI, cost, internal note) is admin-only; shown in the phone's Manage panel with the margin.
 - `admin_log`: who added/edited/sold/held/removed a phone or changed the team (database triggers; admins read it in Manage store → Activity; nobody can write or edit it directly). Service-role maintenance (seed, tests) is not logged.
 - The photo bucket takes only JPEG/PNG/WebP up to 2 MB. `index.html` carries a Content-Security-Policy (connect-src must allow `data:` because photos are fetched from data URLs before upload). CI runs `npm audit --audit-level=high`.
+- `warranty_slips` (the boarding-pass warranty): one row per sale, a snapshot of phone + buyer. Written only by `issue_warranty_slip()` (admins; also marks the phone sold and logs it). A customer reads their own, admins read all; deleted with the customer's profile. Barcode is Code 39 (`supabase/functions/_shared/code39.ts`, shared by the page and the email).
 - `favorites`, `saved_searches`: private. "Delete my profile & data" deletes the profile and everything cascades.
 - Storage `listing-photos`: public to view; any admin may upload/replace/delete. Paths are `<listing id>/<uuid>.jpg`.
 - Realtime: listings, listing_photos, threads, messages. Profiles are not live (an admin's view loads a new customer's
@@ -89,6 +90,9 @@ Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
 4. Free projects pause after about a week idle: `.github/workflows/keepalive.yml` reads the board twice a week to prevent it (or use Pro).
 5. **Store details**: the footer, Terms and Privacy are templates (contact is the proof-of-concept address). Add the real
    store name, address, hours, payment and warranty terms, and get the legal text reviewed.
+
+**Warranty pass email (built, waiting on a key):** the Edge Function `supabase/functions/send-slip` (deployed) emails the pass; admin-only. To switch it on:
+`supabase secrets set RESEND_API_KEY=re_... EMAIL_FROM="Tech Terminal <passes@yourdomain>" --project-ref ezrkkjfnoimjvqhbakix` (domain verified in Resend). Until then it answers "Email is not set up yet", the pass still exists in the app, and Manage store → Passes has "Email it". Redeploy after editing: `supabase functions deploy send-slip --project-ref ezrkkjfnoimjvqhbakix --use-api --yes`.
 
 **Not built yet:** email/push notifications for new messages (needs SMTP + an Edge Function), stock quantities, order tracking, payments, pagination (the board loads every phone; fine for a few thousand), image
 moderation.

@@ -6,9 +6,12 @@ import { backend } from '../backend';
 import { closeModal, confirmBtn, isModalOpen, show } from '../modal';
 import { openDetail } from './detail';
 import { openSell } from './sell';
+import { openSale } from './sale';
+import { openPass, passDate } from './pass';
+import type { Slip } from '../types';
 import { icon } from '../icons';
 
-type Tab = 'stock' | 'team' | 'activity';
+type Tab = 'stock' | 'passes' | 'team' | 'activity';
 let tab: Tab = 'stock';
 let stockView: 'all' | 'sale' | 'sold' = 'all';
 let stockQ = '';
@@ -17,6 +20,7 @@ let stockSort: StockSort = 'new';
 const SORTS: [StockSort, string][] = [['new', 'Newest first'], ['old', 'Oldest first'], ['high', 'Price: high to low'], ['low', 'Price: low to high'], ['name', 'Brand and model']];
 let team: TeamMember[] | null = null;
 let activity: ActivityEntry[] | null = null;
+let slips: Slip[] | null = null;
 
 export function openAdmin(silent?: boolean) {
   if (!state.isAdmin) { closeModal(); return; }
@@ -24,12 +28,12 @@ export function openAdmin(silent?: boolean) {
   const ae = document.activeElement as HTMLInputElement | null;
   const refocus = silent && ae?.id === 'stockQ' ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
   const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
-  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } openAdmin(true); } }, label);
+  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } if (t === 'passes') { slips = null; void loadSlips(); } openAdmin(true); } }, label);
   show([
     el('h2', {}, 'Manage store'),
     el('p', { class: 'sub' }, 'Everyone on the team manages the same stock. Customers only ever see “Tech Terminal”.'),
-    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
-    tab === 'stock' ? stockTab() : tab === 'team' ? teamTab() : activityTab(),
+    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
+    tab === 'stock' ? stockTab() : tab === 'passes' ? passesTab() : tab === 'team' ? teamTab() : activityTab(),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { fit: true, live: () => openAdmin(true), silent });
   const body = document.querySelector<HTMLElement>('#modal .scrollbody');
@@ -69,7 +73,7 @@ function stockTab() {
       el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSell(l); } }, 'Edit'),
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async (e: Event) => { e.stopPropagation(); await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on sale'); } }, 'Relist')
-        : el('button', { class: 'btn sec sm', onclick: async (e: Event) => { e.stopPropagation(); await backend.save({ ...l, status: 'sold', soldAt: Date.now() }); toast('Marked as sold'); } }, 'Sold')));
+        : el('button', { class: 'btn sec sm', onclick: (e: Event) => { e.stopPropagation(); openSale(l); } }, 'Sold')));
   return el('div', { class: 'fitbox' },
     el('div', { class: 'stoolbar' }, el('div', { class: 'sq' }, q), el('div', {}, sel), el('div', {}, sortSel),
       el('button', { class: 'btn sm', style: 'white-space:nowrap', onclick: () => openSell() }, icon('plus', 16), 'Add a phone')),
@@ -82,6 +86,25 @@ function stockTab() {
 
 // A late answer must not reopen a dialog the person already closed, nor start the same load twice.
 const stillHere = (t: Tab) => tab === t && isModalOpen() && !!document.querySelector('#modal .tabs');
+let loadingSlips = false;
+async function loadSlips() {
+  if (loadingSlips) return;
+  loadingSlips = true;
+  try { slips = await backend.slips(); } catch (e) { toast((e as Error).message); slips = []; }
+  loadingSlips = false;
+  if (stillHere('passes')) openAdmin(true);
+}
+
+function passesTab() {
+  if (!slips) { void loadSlips(); return el('div', { class: 'fitbox' }, el('div', { class: 'empty-s' }, 'Loading the passes…')); }
+  const back = () => { tab = 'passes'; slips = null; openAdmin(true); };
+  return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
+    el('div', { class: 'sec-h' }, 'Warranty passes issued'),
+    slips.length ? el('div', { class: 'pgrid' }, slips.map((s) => el('div', { class: 'prow', onclick: () => openPass(s, back) },
+      el('div', { class: 'm' }, el('b', {}, s.name + ' · ' + s.brand + ' ' + s.model), el('small', {}, s.code + ' · until ' + passDate(s.expiresAt) + (s.emailedAt ? ' · emailed' : s.email ? ' · not emailed' : ' · no email'))),
+      el('span', { class: 'tag' }, 'View')))) : el('div', { class: 'empty-s' }, 'No passes yet. Selling a phone (the Sold button) issues one for the buyer.')));
+}
+
 let loadingActivity = false;
 async function loadActivity() {
   if (loadingActivity) return;

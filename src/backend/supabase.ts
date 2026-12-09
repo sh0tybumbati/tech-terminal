@@ -8,8 +8,8 @@ import { toast } from '../util';
 import { openNewPassword } from '../views/auth';
 import { takePending } from '../session';
 import {
-  PHOTO_BUCKET, buildThreads, friendlyError, groupMessages, listingToRow, pathFromPublicUrl, rowToListing, rowToMessage, rowToProfile, rowToSearch, threadToRow,
-  type ListingRow, type MessageRow, type ProfileRow, type SearchRow, type ThreadRow,
+  PHOTO_BUCKET, buildThreads, friendlyError, groupMessages, listingToRow, pathFromPublicUrl, rowToListing, rowToMessage, rowToProfile, rowToSearch, rowToSlip, threadToRow, SLIP_COLUMNS,
+  type ListingRow, type MessageRow, type ProfileRow, type SearchRow, type SlipRow, type ThreadRow,
 } from './mapping';
 
 const db = () => { if (!sb) throw new Error('Supabase is not configured'); return sb; };
@@ -302,6 +302,22 @@ export const supabaseBackend: Backend = {
   async team(): Promise<TeamMember[]> {
     const rows = must(await db().rpc('admin_team')) as { user_id: string; email: string; name: string | null }[];
     return rows.map((r) => ({ id: r.user_id, email: r.email, name: r.name ?? undefined }));
+  },
+  async slips() {
+    const rows = must(await db().from('warranty_slips').select(SLIP_COLUMNS).order('created_at', { ascending: false }).limit(300)) as SlipRow[];
+    return rows.map(rowToSlip);
+  },
+  async issueSlip(s) {
+    const id = must(await db().rpc('issue_warranty_slip', { p_listing: s.listingId, p_customer: s.customerId ?? null, p_name: s.name ?? null, p_email: s.email ?? null, p_days: s.days, p_label: s.label })) as string;
+    await loadListings();
+    refreshAll();
+    const row = must(await db().from('warranty_slips').select(SLIP_COLUMNS).eq('id', id).single()) as SlipRow;
+    return rowToSlip(row);
+  },
+  async emailSlip(id) {
+    const r = await db().functions.invoke('send-slip', { body: { slipId: id } });
+    if (r.error) return { sent: false, reason: 'The email service could not be reached.' };
+    return r.data as { sent: boolean; reason?: string };
   },
   async activity() {
     const rows = must(await db().from('admin_log').select('id,at,admin_name,action,subject,detail').order('at', { ascending: false }).limit(150)) as { id: number; at: string; admin_name: string; action: string; subject: string | null; detail: string | null }[];
