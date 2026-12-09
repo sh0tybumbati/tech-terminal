@@ -124,7 +124,12 @@ export function openThread(id: string) {
 }
 
 /** Start (or continue) a conversation with the store about a phone. Needs an account and a profile; the caller guards that. */
-export async function messageStore(listingId: string) {
-  try { openThread(await backend.openThread(listingId)); }
+/** Open the chat with the store about a phone; `prefill` is only used when the conversation has no draft and no messages yet. */
+export async function messageStore(listingId: string, prefill?: string) {
+  try {
+    const id = await backend.openThread(listingId);
+    if (prefill && !drafts[id] && !state.threads.find((t) => t.id === id)?.last) drafts[id] = prefill;
+    openThread(id);
+  }
   catch (e) { toast((e as Error).message); }
 }

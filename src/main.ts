@@ -1,5 +1,6 @@
 import './styles.css';
-import { $ } from './util';
+import { $, toast } from './util';
+import { openDetail } from './views/detail';
 import { state, gate, hooks } from './state';
 import { startBackend } from './backend';
 import { renderBoard, tick } from './board';
@@ -14,7 +15,17 @@ import { openFilters } from './views/filters';
 import { openAdmin } from './views/admin';
 import { openSell } from './views/sell';
 
-const renderAll = () => { renderBoard(); if (state.loaded) setStatus(); };
+// A link like #phone=<id> opens that phone once the stock has loaded (and again if the link changes).
+let hashDone = false;
+function openFromHash(force = false) {
+  const m = /^#phone=([\w-]+)$/.exec(location.hash);
+  if (!m || !state.loaded || (hashDone && !force)) return;
+  hashDone = true;
+  if (state.listings.some((l) => l.id === m[1])) openDetail(m[1]);
+  else { history.replaceState(null, '', location.pathname + location.search); toast('That phone is no longer in the store.'); }
+}
+addEventListener('hashchange', () => openFromHash(true));
+const renderAll = () => { renderBoard(); if (state.loaded) { setStatus(); openFromHash(); } };
 hooks.renderAll = renderAll;
 hooks.updateMe = updateMe;
 hooks.updateFavBadge = updateFavBadge;

@@ -154,6 +154,8 @@ label{display:block;font-size:12.5px;font-weight:600;color:#3d4562;margin:14px 0
 @media(max-width:700px){.stoolbar{flex-wrap:wrap}.stoolbar>div{flex:1 1 140px}.stoolbar select{width:100%}}
 .privbox{background:#fff8e6;border:1px solid #f0dca3;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13.5px}.privbox .grid2 label:first-child{margin-top:4px}
 .r.hold .tile{opacity:.5}
+.r.new .grp:first-child .tile{color:var(--amber)}
+.r.drop .grp:last-child .tile{color:#7ee2a0}
 .pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 @media(max-width:700px){.pgrid{grid-template-columns:minmax(0,1fr)}}
 @keyframes rise{from{transform:translateY(16px) scale(.985);opacity:0}}
@@ -307,3 +309,14 @@ header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--
   body.printing-pass .pass{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-shadow:none}
   body.printing-pass .pass .pcut:before,body.printing-pass .pass .pcut:after{--bgcut:#fff}
 }
+
+/* ===== photo lightbox ===== */
+.gmain.zoom{cursor:zoom-in}
+.lb{position:fixed;inset:0;z-index:60;background:#05081ce6;backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;animation:fade .15s}
+.lb .lbs{max-width:min(96vw,1100px);max-height:90vh;display:flex;align-items:center;justify-content:center;padding:0 56px}
+.lb img{max-width:100%;max-height:88vh;border-radius:12px;box-shadow:0 20px 60px #000a;object-fit:contain;user-select:none;-webkit-user-drag:none}
+.lb button{position:absolute;border:0;background:#ffffff1f;color:#fff;border-radius:50%;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;transition:background .15s}
+.lb button:hover{background:#ffffff40}
+.lbx{top:16px;right:16px}.lbn{top:50%;transform:translateY(-50%)}.lbn.l{left:14px}.lbn.r{right:14px}
+.lbc{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#cfd6f5;font-size:13px;letter-spacing:.5px}
+@media(max-width:640px){.lb .lbs{padding:0 6px}.lbn{top:auto;bottom:14px;transform:none}.lbn.l{left:22%}.lbn.r{right:22%}}

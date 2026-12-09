@@ -116,7 +116,14 @@ try {
   await pc.locator('.r:not(.empty)').first().click();
   assert.match(await pc.textContent('.modal'), /Sold by the store/);
   assert.equal(await pc.locator('.modal >> text=Manage this phone').count(), 0, 'no admin tools for a customer');
-  await pc.click('.modal >> text=Message the store');
+  // the photo enlarges in a lightbox; Esc closes only the lightbox, not the phone behind it
+  await pc.waitForSelector('.modal .gmain img', { timeout: 15000 });
+  await pc.click('.modal .gmain img');
+  await pc.waitForSelector('.lb img');
+  await pc.keyboard.press('Escape');
+  await pc.waitForSelector('.lb', { state: 'detached' });
+  assert.equal(await pc.locator('.modal h2').count(), 1, 'the phone stays open behind the lightbox');
+  await pc.click('.modal >> text=Reserve this phone');
   await pc.fill('input[placeholder="What should the store call you?"]', C.name);
   await pc.fill('input[placeholder="Phone / Viber / Messenger (optional)"]', 'Viber 0917 111 2222');
   await pc.check('.modal input[type=checkbox]');

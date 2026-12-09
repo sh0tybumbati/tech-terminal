@@ -30,11 +30,11 @@ Design (defaults chosen, change if wrong):
 - [x] S4 Reviewed: admins are trusted staff and customer chat already has spam limits, so no extra caps; revisit if staff grows
 
 ## Shopping experience
-- [ ] P1 Deep links: `#phone=<id>` opens a phone; "Copy link" button in the detail (admins can paste links into chats)
-- [ ] P2 "Reserve this phone" button for customers: opens the chat with a prefilled request
-- [ ] P3 Photo lightbox (tap to enlarge, swipe / arrow keys)
-- [ ] P4 Sold phones: "Similar phones" row under a sold detail; price-drop and NEW markers on the board rows
-- [ ] P5 Share-friendly page title / description per phone
+- [x] P1 Deep links: `#phone=<id>` opens a phone; "Copy link" button in the detail
+- [x] P2 "Reserve this phone" button for customers: opens the chat with a prefilled request ("Ask to be next in line" when on hold)
+- [x] P3 Photo lightbox (tap to enlarge, swipe / arrow keys, Esc)
+- [x] P4 Sold phones show similar phones still for sale; board rows: amber year = added today, green price = price drop, dim = on hold
+- [x] P5 Tab title names the open phone (static host, so no per-phone link previews; would need prerendering)
 
 ## Admin ease
 - [ ] A1 Quick-reply templates in the chat composer; inbox filter "Unread only"

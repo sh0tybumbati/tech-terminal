@@ -27,8 +27,25 @@ try {
   assert.equal(await p.locator('.modal >> text=Show contact').count(), 0, 'no contact detail');
   assert.equal(await p.locator('.modal button:text-is("Report")').count(), 0, 'nothing to report: the store posts the stock');
   assert.equal(await p.locator('.modal >> text=Manage this phone').count(), 0, 'no admin tools for customers');
-  // messaging the store needs a profile and the terms box
-  await p.click('.modal >> text=Message the store');
+  // the phone has its own link: the address, the tab title and "Copy link" follow it, and the link opens it in a fresh tab
+  const phoneHash = await p.evaluate(() => location.hash);
+  assert.match(phoneHash, /^#phone=[\w-]+$/, 'the open phone is in the address');
+  assert.match(await p.title(), /^(Apple|Samsung|Google|Xiaomi|OPPO|vivo|realme|Other|\w+) .* · /, 'the tab names the phone');
+  assert.equal(await p.locator('.modal button:text-is("Copy link")').count(), 1);
+  const modelName = (await p.textContent('.modal h2')).trim();
+  const tab2 = await b.newPage();
+  await tab2.goto(p.url().split('#')[0] + phoneHash);
+  await tab2.waitForSelector('.modal h2', { timeout: 10000 });
+  assert.equal((await tab2.textContent('.modal h2')).trim(), modelName, 'the link opens that phone');
+  await tab2.close();
+  const tab3 = await b.newPage();
+  await tab3.goto(p.url().split('#')[0] + '#phone=does-not-exist');
+  await tab3.waitForFunction(() => /no longer in the store/.test(document.getElementById('toast')?.textContent ?? ''), null, { timeout: 10000 });
+  assert.equal(await tab3.evaluate(() => location.hash), '', 'a dead link is cleared');
+  await tab3.close();
+  // messaging the store needs a profile and the terms box; the button is "Reserve this phone" and pre-writes the request
+  assert.equal(await p.locator('.modal button:text-is("Reserve this phone")').count(), 1);
+  await p.click('.modal >> text=Reserve this phone');
   await p.fill('input[placeholder="What should the store call you?"]', 'Test');
   await p.fill('input[placeholder="Phone / Viber / Messenger (optional)"]', 'viber 0917 000');
   await p.click('text=Create profile');
@@ -36,6 +53,7 @@ try {
   await p.check('.modal input[type=checkbox]');
   await p.click('text=Create profile');
   await p.waitForSelector('.modal .composer', { timeout: 5000 }); // the conversation opens straight after sign-up
+  assert.match(await p.inputValue('.modal textarea'), /I’d like to reserve the .* Is it still available\?/, 'the request is pre-written');
   await p.fill('.modal textarea', 'Is this still available?');
   await p.click('.modal button:text-is("Send")');
   await p.waitForSelector('.modal .bub.me >> text=Is this still available?');
@@ -163,6 +181,10 @@ try {
   await p.keyboard.press('Escape');
   await p.click('#adminBtn');
   assert.match(await p.textContent('.modal'), /45,678 · .*sold/, 'marked sold');
+  await p.locator('.modal .prow', { hasText: '45,678' }).click();
+  assert.match(await p.textContent('.modal'), /Similar phones still for sale/, 'a sold phone points to similar ones');
+  await p.keyboard.press('Escape');
+  await p.click('#adminBtn');
   await p.click('.modal .tab:text-is("Passes")');
   await p.waitForSelector('.modal .prow >> text=Test');
   assert.match(await p.textContent('.modal'), /iPhone/, 'the pass is listed for admins');

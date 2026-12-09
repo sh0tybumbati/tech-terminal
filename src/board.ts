@@ -213,6 +213,8 @@ export function renderBoard() {
       r._id = l ? l.id : null;
       r.classList.toggle('empty', !l);
       r.classList.toggle('hold', l?.status === 'reserved');
+      r.classList.toggle('drop', !!l && !!l.prevPrice && l.prevPrice > l.price); // price lowered: the price glows green
+      r.classList.toggle('new', !!l && Date.now() - l.createdAt < 24 * 3600 * 1000); // added in the last day: the year glows amber
       if (l) {
         r.title = 'Grade ' + l.condition + ' · tap for details';
         r.tabIndex = 0;
@@ -289,7 +291,7 @@ function renderGate() {
     ? 'Showing matches from every brand – clear the search and filters or tap Auto to go back to cycling.'
     : gate.pins.length === 1 ? 'Holding ' + gate.pins[0] + ' on both platforms – they fill together, then page on to the next phones. Tap the brand again or Auto to release.'
     : gate.pins.length ? 'Holding ' + gate.pins.join(' & ') + ' – paging through all their posts. Tap a brand again or Auto to release.'
-      : 'Each platform pages through all of one brand’s posts before handing off to the next. Tap a brand to hold it (up to two); hover the board to pause.';
+      : 'Each platform pages through all of one brand’s posts before handing off to the next. Tap a brand to hold it (up to two); hover the board to pause. Amber year = added today · green price = price drop · dim row = on hold.';
 }
 
 // ---------- cycle timer (called every 100 ms) ----------

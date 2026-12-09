@@ -8,6 +8,8 @@ let curLive: (() => void) | null = null;
 
 interface ShowOpts { wide?: boolean; fit?: boolean; live?: () => void; silent?: boolean }
 
+/** Name the open phone in the tab title (and in shared links' history); closing restores it. */
+export const setModalTitle = (t: string) => { document.title = t + ' · ' + baseTitle; };
 export const isModalOpen = () => back.classList.contains('show');
 
 /** Open (or, with `silent`, quietly re-render) the dialog. `live` is re-run when shared data changes. */
@@ -24,7 +26,10 @@ export function show(kids: Kid[], opts: ShowOpts = {}) {
   else { modal.scrollTop = 0; back.scrollTop = 0; modal.focus({ preventScroll: true }); }
 }
 
+const baseTitle = document.title;
 export function closeModal() {
+  if (location.hash.startsWith('#phone=')) history.replaceState(null, '', location.pathname + location.search); // a phone's link only lives while it is open
+  if (baseTitle) document.title = baseTitle;
   back.classList.remove('show');
   curLive = null;
   if (lastFocus && lastFocus.focus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });

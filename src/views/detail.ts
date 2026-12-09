@@ -1,8 +1,10 @@
 import { CONDS } from '../catalog';
+import type { Listing } from '../types';
 import { state, photoCache } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
-import { closeModal, confirmBtn, hasLiveModal, phoneArt, show } from '../modal';
+import { closeModal, confirmBtn, hasLiveModal, phoneArt, setModalTitle, show } from '../modal';
+import { openLightbox } from '../lightbox';
 import { guardProfile, storeAvatar, toggleFav } from '../chrome';
 import { messageStore } from './chat';
 import { openSell } from './sell';
@@ -16,6 +18,8 @@ export function openDetail(id: string, silent?: boolean) {
   const paintPhotos = (imgs: string[]) => {
     if (!imgs.length) return;
     const setMain = (i: number) => {
+      main.onclick = () => openLightbox(imgs, i, l.brand + ' ' + l.model);
+      main.classList.add('zoom'); main.title = 'Tap to enlarge';
       main.textContent = '';
       main.append(el('img', { src: imgs[i], alt: l.model + ' photo ' + (i + 1) }));
       [...thumbs.children].forEach((b, k) => b.classList.toggle('on', k === i));
@@ -28,12 +32,19 @@ export function openDetail(id: string, silent?: boolean) {
     if (photoCache[id]) paintPhotos(photoCache[id]);
     else backend.getPhotos(id).then((a) => { photoCache[id] = a; if (hasLiveModal()) paintPhotos(a); }).catch(() => {});
   }
+  if (!silent) history.replaceState(null, '', '#phone=' + id);
+  setModalTitle(l.brand + ' ' + l.model);
   const faved = state.favs.includes(id);
   const chatting = state.threads.some((t) => t.listingId === id && t.last);
   const sold = l.status === 'sold', held = l.status === 'reserved';
   // customers (and signed-out visitors) message the store; admins answer from the Messages list instead
+  const ask = `Hi! I’d like to ${held ? 'be next in line for' : 'reserve'} the ${l.brand} ${l.model} ${l.storage} (${money(l.price)}). Is it ${held ? 'possible' : 'still available'}?`;
   const msgBtn = state.isAdmin || sold ? null
-    : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageStore(id); }) }, icon('chat', 16), chatting ? 'Continue chat' : 'Message the store');
+    : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageStore(id, ask); }) }, icon('chat', 16), chatting ? 'Continue chat' : held ? 'Ask to be next in line' : 'Reserve this phone');
+  const copyLink = el('button', { class: 'btn ghost sm', onclick: async () => {
+    const url = location.origin + location.pathname + '#phone=' + id;
+    try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch { toast(url); }
+  } }, icon('link', 16), 'Copy link');
   const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Added', ago(l.createdAt)]];
   const dropped = !!l.prevPrice && l.prevPrice > l.price;
   show([
@@ -44,15 +55,24 @@ export function openDetail(id: string, silent?: boolean) {
         el('div', { class: 'price' }, money(l.price), dropped ? el('s', {}, money(l.prevPrice!)) : null),
         el('div', { style: 'margin:6px 0' }, sold ? el('span', { class: 'tag warn' }, 'Sold') : null, held ? el('span', { class: 'tag warn' }, 'Reserved') : null, l.warranty && l.warranty !== 'No warranty' ? el('span', { class: 'tag good' }, l.warranty) : null, el('span', { class: 'tag' }, 'Grade ' + l.condition), l.battery ? el('span', { class: 'tag' }, 'Battery ' + l.battery + '%') : null, l.unlocked ? el('span', { class: 'tag good' }, 'Unlocked') : null, l.tested ? el('span', { class: 'tag good' }, 'Tested') : null, l.box ? el('span', { class: 'tag' }, 'Box & accessories') : null, dropped ? el('span', { class: 'tag warn' }, 'Price drop') : null, l.sample ? el('span', { class: 'tag' }, 'Sample') : null),
         el('dl', { class: 'specs' }, specs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
+        sold ? similar(l) : null,
         held ? el('div', { class: 'note', style: 'margin:4px 0 8px' }, 'On hold for another customer. Message the store to be next in line.') : null,
         l.notes ? el('div', { style: 'white-space:pre-wrap;margin:4px 0 8px' }, l.notes) : null,
         el('div', { class: 'seller', style: 'cursor:default' }, storeAvatar(40), el('div', {}, el('b', {}, 'Tech Terminal'), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, 'Sold by the store'))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
           msgBtn,
-          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save')),
+          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save'), copyLink),
         state.isAdmin ? adminTools(l.id) : buyerTips(),
       )),
   ], { wide: true, live: () => openDetail(id, true) });
+}
+
+/** On a sold phone: a few of the same brand still for sale, closest in price first. */
+function similar(l: Listing) {
+  const alt = state.listings.filter((x) => x.id !== l.id && x.status !== 'sold' && x.brand === l.brand).sort((a, b) => Math.abs(a.price - l.price) - Math.abs(b.price - l.price)).slice(0, 3);
+  if (!alt.length) return el('div', { class: 'note', style: 'margin:4px 0 8px' }, 'This phone has been sold. Message the store and we will look out for another one.');
+  return el('div', { style: 'margin:4px 0 10px' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Sold. Similar phones still for sale'),
+    alt.map((x) => el('div', { class: 'prow', onclick: () => openDetail(x.id) }, el('div', { class: 'm' }, el('b', {}, x.brand + ' ' + x.model + ' · ' + x.storage), el('small', {}, money(x.price))), el('span', { class: 'tag' }, 'View'))));
 }
 
 /** What admins can do to this phone, right where they are looking at it. */
