@@ -145,6 +145,13 @@ label{display:block;font-size:12.5px;font-weight:600;color:#3d4562;margin:14px 0
 @keyframes fade{from{opacity:0}}
 .modal{position:relative;color:var(--text);background:#fff;border-radius:var(--r-lg);width:100%;max-width:540px;padding:26px;box-shadow:var(--sh-lg);animation:rise .24s cubic-bezier(.2,.8,.2,1)}
 .modal.wide{max-width:880px}
+/* a dialog that stays on screen: header and footer fixed, the middle (.scrollbody) scrolls */
+.modal.fit{max-width:1040px;display:flex;flex-direction:column;max-height:calc(100dvh - 56px);overflow:hidden}
+.modal.fit .fitbox{display:flex;flex-direction:column;min-height:0;flex:1}
+.modal.fit .scrollbody{overflow:auto;min-height:0;flex:1;padding:0 2px 6px;margin:0 -2px}
+.modal.fit .acts{flex:none;margin-top:12px}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+@media(max-width:700px){.pgrid{grid-template-columns:minmax(0,1fr)}}
 @keyframes rise{from{transform:translateY(16px) scale(.985);opacity:0}}
 .modal h2{margin:0 0 4px;font-size:22px;letter-spacing:-.4px;line-height:1.2;color:var(--ink)}
 .modal .sub{color:var(--mut);margin:0 0 8px}

@@ -16,6 +16,7 @@ let team: TeamMember[] | null = null;
 export function openAdmin(silent?: boolean) {
   if (!state.isAdmin) { closeModal(); return; }
   if (!silent) tab = 'stock'; // opening it from the header always starts on the stock list
+  const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
   const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'team') void loadTeam(); openAdmin(true); } }, label);
   show([
     el('h2', {}, 'Manage store'),
@@ -23,7 +24,9 @@ export function openAdmin(silent?: boolean) {
     el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('team', 'Team')),
     tab === 'stock' ? stockTab() : teamTab(),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
-  ], { wide: false, live: () => openAdmin(true), silent });
+  ], { fit: true, live: () => openAdmin(true), silent });
+  const body = document.querySelector<HTMLElement>('#modal .scrollbody');
+  if (body && keepScroll) body.scrollTop = keepScroll;
 }
 
 function stockTab() {
@@ -40,12 +43,13 @@ function stockTab() {
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async (e: Event) => { e.stopPropagation(); await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on sale'); } }, 'Relist')
         : el('button', { class: 'btn sec sm', onclick: async (e: Event) => { e.stopPropagation(); await backend.save({ ...l, status: 'sold', soldAt: Date.now() }); toast('Marked as sold'); } }, 'Sold')));
-  return el('div', {},
+  return el('div', { class: 'fitbox' },
     el('div', { style: 'display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0 4px' }, el('div', { style: 'flex:1;max-width:220px' }, sel),
       el('button', { class: 'btn sm', onclick: () => openSell() }, icon('plus', 16), 'Add a phone')),
-    shown.length ? shown.map(row) : el('div', { class: 'empty-s' }, all.length ? 'Nothing here.' : 'No phones yet. Tap “Add a phone” to put the first one on the board.'),
+    el('div', { class: 'scrollbody' },
+    shown.length ? el('div', { class: 'pgrid' }, shown.map(row)) : el('div', { class: 'empty-s' }, all.length ? 'Nothing here.' : 'No phones yet. Tap “Add a phone” to put the first one on the board.'),
     samples.length ? el('div', { class: 'note', style: 'margin-top:14px' }, `${samples.length} sample phone${samples.length > 1 ? 's are' : ' is'} still in the stock (placeholders, not real phones). `,
-      confirmBtn('Remove all samples', 'ghost', async () => { for (const l of samples) await backend.remove(l); toast('Sample phones removed.'); openAdmin(true); })) : null);
+      confirmBtn('Remove all samples', 'ghost', async () => { for (const l of samples) await backend.remove(l); toast('Sample phones removed.'); openAdmin(true); })) : null));
 }
 
 async function loadTeam() {
@@ -58,7 +62,7 @@ function teamTab() {
   const email = el('input', { type: 'email', placeholder: 'teammate@example.com', 'aria-label': 'Email', autocomplete: 'off' });
   const err = el('div', { class: 'err' });
   const add = el('button', {
-    class: 'btn sm',
+    class: 'btn sm', style: 'white-space:nowrap;flex:none',
     onclick: async () => {
       if (!email.value.trim()) { err.textContent = 'Enter their email.'; return; }
       add.disabled = true;
@@ -66,13 +70,13 @@ function teamTab() {
       catch (e) { err.textContent = (e as Error).message; add.disabled = false; }
     },
   }, 'Add admin');
-  return el('div', {},
+  return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
     el('div', { class: 'sec-h' }, 'Who can manage the store'),
-    team.map((m) => el('div', { class: 'prow', style: 'cursor:default' },
+    el('div', { class: 'pgrid' }, team.map((m) => el('div', { class: 'prow', style: 'cursor:default' },
       el('div', { class: 'm' }, el('b', {}, m.name || m.email), el('small', {}, m.name ? m.email : 'No profile yet')),
       m.email.startsWith('you') || m.id === state.myId ? el('small', { style: 'color:var(--mut)' }, 'You')
-        : el('div', { class: 'a' }, confirmBtn('Remove', 'ghost', async () => { try { await backend.setAdmin(m.email, false); team = await backend.team(); toast('Removed from the team.'); openAdmin(true); } catch (e) { toast((e as Error).message); } })))),
+        : el('div', { class: 'a' }, confirmBtn('Remove', 'ghost', async () => { try { await backend.setAdmin(m.email, false); team = await backend.team(); toast('Removed from the team.'); openAdmin(true); } catch (e) { toast((e as Error).message); } }))))),
     el('div', { class: 'sec-h' }, 'Add a teammate'),
     el('p', { class: 'sub' }, 'They need to have signed in to the store once. Admins can manage all stock, answer customers and add or remove other admins.'),
-    el('div', { style: 'display:flex;gap:8px' }, email, add), err);
+    el('div', { style: 'display:flex;gap:8px' }, email, add), err));
 }

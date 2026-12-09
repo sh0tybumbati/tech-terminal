@@ -6,7 +6,7 @@ const modal = $('modal');
 let lastFocus: HTMLElement | null = null;
 let curLive: (() => void) | null = null;
 
-interface ShowOpts { wide?: boolean; live?: () => void; silent?: boolean }
+interface ShowOpts { wide?: boolean; fit?: boolean; live?: () => void; silent?: boolean }
 
 export const isModalOpen = () => back.classList.contains('show');
 
@@ -16,7 +16,7 @@ export function show(kids: Kid[], opts: ShowOpts = {}) {
   if (!keep) lastFocus = document.activeElement as HTMLElement | null;
   const sy = modal.scrollTop;
   modal.textContent = '';
-  modal.className = 'modal' + (opts.wide ? ' wide' : '');
+  modal.className = 'modal' + (opts.wide ? ' wide' : '') + (opts.fit ? ' fit' : '');
   mount(modal, el('button', { class: 'mx', 'aria-label': 'Close', onclick: closeModal }, icon('x', 16)), kids);
   back.classList.add('show');
   curLive = opts.live || null;
