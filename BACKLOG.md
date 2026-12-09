@@ -11,6 +11,18 @@
 - [x] Reserve (hold), public warranty, private IMEI / cost / note with margin (95 RLS checks)
 - [x] Keep-alive for the free Supabase project
 
+## Warranty boarding pass (requested by the owner; top priority)
+The warranty slip a customer gets is themed as a boarding pass and is emailed to them like one.
+Design (defaults chosen, change if wrong):
+- Issued when an admin sells a phone to a named customer ("Mark sold" asks who bought it: pick a customer who has chatted, or type name + email). The warranty term comes from the phone's warranty field.
+- Pass layout: FROM = Tech Terminal, TO = customer; FLIGHT = slip number; GATE = warranty length; SEAT = phone model; BOARDING = sale date; VALID UNTIL = expiry; IMEI shown; a barcode of the slip code; tear-off stub. Matches the departures-board look (dark navy, amber, split-flap type).
+- Stored in a `warranty_slips` table (customer reads their own, admins read all; unforgeable). Customers see it in the app ("My warranty passes"), can print it or save it as PDF; admins can re-send.
+- Email: an Edge Function sends the pass as HTML email. Needs the owner's email provider key (same as the SMTP item above); until it is set the slip is still created and viewable in the app, and the email shows as "not sent yet" with a Send button.
+- [ ] W1 Migration: `warranty_slips` + RLS tests; issue on sale
+- [ ] W2 Boarding-pass component (screen + print CSS) and the customer's "My warranty passes" view
+- [ ] W3 "Mark sold" asks who bought it; admin Slips list with Resend
+- [ ] W4 Email template (table-based HTML) + Edge Function `send-slip` (admin-only; deploys without a key, reports "email not configured")
+
 ## Security
 - [x] S1 Photo bucket limits: 2 MB, JPEG/PNG/WebP only, enforced by Storage
 - [x] S2 Content-Security-Policy meta tag (Pages cannot set headers) + `npm audit` in CI
