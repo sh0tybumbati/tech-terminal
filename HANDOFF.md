@@ -36,8 +36,9 @@ tests/logic.test.ts          vitest unit tests (filters, expiry, ratings, seed, 
 tests/smoke.mjs              Playwright smoke test of the demo build (dist-demo)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
 tests/live-signed-in.mjs     signed-in end-to-end against the live project (needs the secret key; not in CI)
+tests/live-chat.mjs          two-user chat end-to-end against the live project (secret key; not in CI)
 tests/mapping.test.ts        unit tests for the row mapping
-tests/rls.sql                54 RLS checks as fake users on the live project (rolled back)
+tests/rls.sql                60 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser test, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
 backend/HANDOFF.md           backend notes (call-mapping table etc.)
@@ -59,7 +60,7 @@ Stack: **Supabase** – project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, reg
 (dashboard: https://supabase.com/dashboard/project/ezrkkjfnoimjvqhbakix).
 
 **Done and live** (https://sh0tybumbati.github.io/tech-terminal/ now runs on Supabase):
-- Schema, RLS, realtime and the `listing-photos` bucket as migrations; 54 RLS checks (`tests/rls.sql`) pass.
+- Schema, RLS, realtime and the `listing-photos` bucket as migrations; 60 RLS checks (`tests/rls.sql`) pass.
 - **Browsing is public** (anon can read listings, profiles, photos, reviews). Posting, saving, reporting and
   contact details need an account. Hidden (moderated) listings are invisible to everyone but moderators.
 - **Contact details** live in `listing_contacts` / `profile_contacts`, readable only by signed-in users (owner-only
@@ -86,10 +87,21 @@ Stack: **Supabase** – project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, reg
 4. After your own first sign-up: `insert into moderators values ('<your auth user id>');` (SQL editor).
 5. Free projects pause after about a week idle; use Pro or a keep-alive for a live marketplace.
 
-**Not built yet:** in-app **chat** (`threads`/`messages` exist in the schema, no UI) – so reviews are disabled in the
-live app (the schema only lets you review a seller you've chatted with); once chat lands, remove the contact
-tables/field. Also: block UI (RLS is ready), Edge Function + email for saved-search alerts when the page is closed,
-pagination (the board loads every listing; fine for a few thousand).
+**Chat (done):** buyers tap "Message seller" on a listing (needs an account and profile); the seller gets the thread in
+✉ Messages. Live delivery over realtime, unread badge + tab title, read receipts, per-user drafts, block / unblock,
+"Report listing", spam limits (20 messages a minute, 30 new conversations a day, enforced by triggers) and a safety
+banner. Sample (`is_demo`) sellers can't be messaged (the RLS policy refuses it). **Reviews now need a real exchange:** only the
+buyer who opened the thread, after the seller has written back. Deleting a listing deletes its conversations (FK cascade);
+marking it sold keeps them. `src/views/chat.ts` is the UI, `buildThreads` in `backend/mapping.ts` the inbox logic.
+The interim contact tables stay as an optional "share my Viber/phone" shown on request; drop them whenever you like.
+
+**Board:** holding ONE brand puts it on both platforms (first six, then the next six; both page on together). A sort
+selector beside Filters (posted, year, size, price, model, each both ways; default newest posted) applies to brand paging
+and search results and survives pinning and clearing filters (`sortListings` in `src/filter.ts`).
+
+**Not built yet:** moderator panel UI (reports list exists), saved-search emails when the page is closed (Edge Function +
+SMTP), push/email notifications for new messages, pagination (the board loads every listing; fine for a few thousand),
+a bump cooldown, image moderation, phone verification.
 
 **Working with the project (Supabase CLI via mise, `supabase login` done):**
 - DB password: `~/.config/tech_terminal/db-password` (outside the repo); export as `SUPABASE_DB_PASSWORD`.
@@ -104,6 +116,7 @@ pagination (the board loads every listing; fine for a few thousand).
   - Reseed demo data: `SUPABASE_SECRET_KEY=… node tools/seed.mjs` (idempotent; refreshes "posted x min ago").
   - Signed-in end-to-end test: `SUPABASE_SECRET_KEY=… node tests/live-signed-in.mjs` (after `npm run build`; creates and
     deletes a throwaway user; drives the real UI against the live project).
+  - Two-user chat test: `SUPABASE_SECRET_KEY=… node tests/live-chat.mjs` (live delivery, read receipts, review gate, block).
 
 **Gotchas learned:** profile writes use plain insert/update (clients only hold privileges on a column list, so
 `upsert` fails); the listings `created_at` is stamped by the database (send it only to bump); photo rows need the

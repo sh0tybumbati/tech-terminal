@@ -7,7 +7,7 @@ import { isModalOpen } from './modal';
 import { backend } from './backend';
 import { openDetail } from './views/detail';
 import { requireUser } from './chrome';
-import { describeSearch, filterLabels, filtersActive as filtersActiveOf, passes } from './filter';
+import { SORTS, describeSearch, filterLabels, filtersActive as filtersActiveOf, passes, sortListings } from './filter';
 
 // ---------- flip tiles ----------
 const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -98,7 +98,9 @@ export const cycleBrands = () => {
   const b = BRANDS.filter((x) => active().some((l) => l.brand === x));
   return b.length ? b : ['Apple', 'Samsung'];
 };
-export const rowsOf = (b: string | null) => active().filter((l) => l.brand === b).sort((a, c) => c.createdAt - a.createdAt);
+export const rowsOf = (b: string | null) => sortListings(active().filter((l) => l.brand === b), gate.f.sort, nearScore);
+const countOf = (b: string | null) => active().filter((l) => l.brand === b).length;
+const newestStamp = (ls: Listing[]) => ls.reduce((m, l) => Math.max(m, l.createdAt), 0) || undefined;
 
 export const filtersActive = () => filtersActiveOf(gate.f);
 export const searchMode = () => !!gate.q || filtersActive() > 0;
@@ -109,15 +111,16 @@ function nearScore(l: Listing) {
   const lc = (sellerCity(l) || '').toLowerCase();
   return lc && (lc.includes(c) || c.includes(lc)) ? 1 : 0;
 }
-export function matches() {
-  const s = gate.f.sort;
-  return active().filter((l) => passes(l, gate.q, gate.f)).sort((a, b) =>
-    s === 'low' ? a.price - b.price : s === 'high' ? b.price - a.price
-      : s === 'near' ? (nearScore(b) - nearScore(a)) || (b.createdAt - a.createdAt) : b.createdAt - a.createdAt);
-}
+export const matches = () => sortListings(active().filter((l) => passes(l, gate.q, gate.f)), gate.f.sort, nearScore);
 
-const single = () => !searchMode() && !gate.pins.length && cycleBrands().length === 1;
-const nPages = (i: number) => Math.max(1, Math.ceil(rowsOf(gate.pn[i].brand).length / (single() ? 12 : 6)));
+/** The one brand both platforms share, or null. That is a single held brand, or a board that only has one brand. */
+function oneBrand(): string | null {
+  if (searchMode()) return null;
+  if (gate.pins.length === 1) return gate.pins[0];
+  return !gate.pins.length && cycleBrands().length === 1 ? cycleBrands()[0] : null;
+}
+const single = () => oneBrand() !== null;
+const nPages = (i: number) => Math.max(1, Math.ceil(countOf(gate.pn[i].brand) / (single() ? 12 : 6)));
 
 function nextBrand(i: number) {
   const order = cycleBrands(), other = gate.pn[1 - i].brand, cur = gate.pn[i].brand, start = cur ? order.indexOf(cur) : -1;
@@ -129,7 +132,12 @@ function nextBrand(i: number) {
 }
 
 function syncPanels() {
-  const order = cycleBrands(), now = Date.now();
+  const order = cycleBrands(), now = Date.now(), one = oneBrand();
+  if (one) {
+    // one brand on both platforms: platform 1 shows the first six of each page of twelve, platform 2 the next six
+    for (const P of gate.pn) if (P.brand !== one) { P.brand = one; P.page = 0; P.t0 = now; }
+    return;
+  }
   [0, 1].forEach((i) => {
     const P = gate.pn[i], pin = gate.pins[i], other = gate.pn[1 - i], otherPin = gate.pins[1 - i];
     if (pin) { if (P.brand !== pin) { P.brand = pin; P.page = 0; P.t0 = now; } return; }
@@ -142,7 +150,7 @@ function syncPanels() {
 }
 
 interface PanelView {
-  brand: string; rows: Listing[]; first?: Listing; pg: number; pages: number; total: number;
+  brand: string; rows: Listing[]; stamp?: number; pg: number; pages: number; total: number;
   right: boolean; loading?: boolean; search?: boolean; pinned?: boolean;
 }
 
@@ -155,13 +163,13 @@ function boardView(): PanelView[] {
   if (searchMode()) {
     const m = matches(), n = Math.max(1, Math.ceil(m.length / 12)), pg = gate.sp % n, sl = m.slice(pg * 12, pg * 12 + 12), h = Math.min(6, Math.ceil(sl.length / 2));
     const title = gate.q ? 'Search: ' + gate.q : 'Filtered';
-    const mk = (rows: Listing[], right: boolean): PanelView => ({ search: true, brand: title, rows, right, first: sl[0], pg: pg + 1, pages: n, total: m.length });
+    const mk = (rows: Listing[], right: boolean): PanelView => ({ search: true, brand: title, rows, right, stamp: newestStamp(sl), pg: pg + 1, pages: n, total: m.length });
     return [mk(sl.slice(0, h), false), mk(sl.slice(h), true)];
   }
   const sg = single();
   return [0, 1].map((i) => {
     const P = gate.pn[i], all = rowsOf(P.brand), pages = nPages(i), pg = (sg ? gate.pn[0].page : P.page) % pages, base = sg ? pg * 12 + (i ? 6 : 0) : pg * 6;
-    return { brand: P.brand ?? '', rows: all.slice(base, base + 6), first: all[0], pg: pg + 1, pages, total: all.length, right: sg && i === 1, pinned: !!gate.pins[i] };
+    return { brand: P.brand ?? '', rows: all.slice(base, base + 6), stamp: newestStamp(all), pg: pg + 1, pages, total: all.length, right: sg && i === 1, pinned: sg ? gate.pins.length > 0 : !!gate.pins[i] };
   });
 }
 
@@ -173,6 +181,11 @@ function announce(ids: string[]) {
   toast(hit ? 'Saved search “' + hit.name + '”: ' + l.brand + ' ' + l.model + ' ' + money(l.price) : 'NEW · ' + l.brand + ' ' + l.model + ' ' + l.storage + ' – ' + money(l.price));
   if (searchMode()) return;
   syncPanels();
+  const one = oneBrand();
+  if (one) { // both platforms share one brand: a new phone of that brand sends them back to page one
+    if (l.brand === one) { gate.pn[0].page = 0; gate.pn[0].t0 = Date.now(); gate.pn[0].hold = Date.now() + 12000; }
+    return;
+  }
   let i = gate.pn.findIndex((p) => p.brand === l.brand);
   if (i < 0) {
     const free = [0, 1].filter((k) => !gate.pins[k]);
@@ -193,7 +206,7 @@ export function renderBoard() {
   boardView().forEach((pn, i) => {
     const P = panels[i];
     setGroup(P.title, pn.brand, 0);
-    setGroup(P.clock, hhmm(pn.first ? new Date(pn.first.createdAt) : new Date()), 0, true);
+    setGroup(P.clock, hhmm(pn.stamp ? new Date(pn.stamp) : new Date()), 0, true);
     for (let k = 0; k < 6; k++) {
       const l = pn.rows[k], r = P.rows[k], d = 120 + k * 70;
       r._id = l ? l.id : null;
@@ -218,7 +231,7 @@ export function renderBoard() {
 
 // ---------- search / filter chips ----------
 export function clearSearch() {
-  gate.q = ''; gate.sp = 0; gate.f = F0();
+  gate.q = ''; gate.sp = 0; gate.f = { ...F0(), sort: gate.f.sort }; // the sort order is a view preference, not part of a search
   $<HTMLInputElement>('q').value = '';
 }
 
@@ -250,6 +263,13 @@ function renderGate() {
       },
     }, b, el('small', {}, String(n))));
   });
+  const ss = $<HTMLSelectElement>('sortSel');
+  if (!ss.options.length) {
+    SORTS.forEach(([v, l]) => ss.append(el('option', { value: v }, l)));
+    ss.onchange = () => { gate.f.sort = ss.value as Filters['sort']; gate.sp = 0; for (const p of gate.pn) { p.page = 0; p.t0 = Date.now(); } renderBoard(); };
+  }
+  ss.value = gate.f.sort;
+  ss.classList.toggle('on', gate.f.sort !== 'new');
   const n = filtersActive(), fb = $('fBtn');
   fb.textContent = '';
   fb.append('⚙ Filters');
@@ -261,6 +281,7 @@ function renderGate() {
   if (searchMode()) fc.append(el('button', { class: 'fchip save', onclick: saveCurrentSearch }, '☆ Save this search'));
   $('hint').textContent = searchMode()
     ? 'Showing matches from every brand – clear the search and filters or tap Auto to go back to cycling.'
+    : gate.pins.length === 1 ? 'Holding ' + gate.pins[0] + ' on both platforms – they fill together, then page on to the next phones. Tap the brand again or Auto to release.'
     : gate.pins.length ? 'Holding ' + gate.pins.join(' & ') + ' – paging through all their posts. Tap a brand again or Auto to release.'
       : 'Each platform pages through all of one brand’s posts before handing off to the next. Tap a brand to hold it (up to two); hover the board to pause.';
 }

@@ -1,5 +1,5 @@
 // Pure conversions between Supabase rows and the UI's types (unit tested; no network here).
-import type { Listing, Profile, Report, Reviews, SavedSearch, Filters } from '../types';
+import type { Listing, Message, Profile, Report, Reviews, SavedSearch, Filters, Thread } from '../types';
 
 export interface ListingRow {
   id: string; seller_id: string; brand: string; model: string; year: number | null; storage: string; price: number;
@@ -14,6 +14,9 @@ export interface ReportRow {
   listings?: { model: string; seller_id: string } | null;
 }
 export interface SearchRow { id: string; name: string; query: { q?: string; f?: Filters } | null; created_at: string }
+
+export interface ThreadRow { id: string; listing_id: string; buyer_id: string; seller_id: string; created_at: string }
+export interface MessageRow { id: number | string; thread_id: string; sender_id: string; body: string; created_at: string; read_at: string | null }
 
 const ms = (iso: string) => new Date(iso).getTime();
 
@@ -72,6 +75,34 @@ export function friendlyError(message: string): string {
   if (m.includes('token has expired') || m.includes('invalid') && m.includes('token')) return 'That code is wrong or has expired. Request a new one.';
   if (m.includes('already registered')) return 'That email already has an account – try signing in instead.';
   if (m.includes('password should be')) return 'Choose a longer password (at least 8 characters).';
+  if (m.includes('too many messages')) return 'You’re sending messages too fast. Wait a minute and try again.';
+  if (m.includes('too many conversations')) return 'You’ve started a lot of conversations today. Try again tomorrow.';
   if (m.includes('row-level security') || m.includes('permission denied')) return 'You don’t have permission to do that.';
   return message;
+}
+
+export const rowToMessage = (r: MessageRow): Message => ({
+  id: String(r.id), threadId: r.thread_id, senderId: r.sender_id, body: r.body, ts: ms(r.created_at), read: !!r.read_at,
+});
+
+/** Group messages by thread, oldest first. */
+export function groupMessages(msgs: Message[]): Record<string, Message[]> {
+  const out: Record<string, Message[]> = {};
+  for (const m of msgs) (out[m.threadId] ??= []).push(m);
+  for (const k in out) out[k].sort((a, b) => a.ts - b.ts || Number(a.id) - Number(b.id));
+  return out;
+}
+
+/** Inbox summaries: newest conversation first. Threads nobody has written in yet are left out of the inbox. */
+export function buildThreads(rows: ThreadRow[], grouped: Record<string, Message[]>, me: string): Thread[] {
+  return rows.map((r): Thread => {
+    const ms_ = grouped[r.id] ?? [];
+    const last = ms_[ms_.length - 1];
+    return {
+      id: r.id, listingId: r.listing_id, buyerId: r.buyer_id, sellerId: r.seller_id, createdAt: ms(r.created_at),
+      lastAt: last ? last.ts : ms(r.created_at), last: last?.body ?? '', lastBy: last?.senderId ?? '',
+      unread: ms_.filter((m) => m.senderId !== me && !m.read).length,
+      sellerReplied: ms_.some((m) => m.senderId === r.seller_id),
+    };
+  }).sort((a, b) => b.lastAt - a.lastAt);
 }

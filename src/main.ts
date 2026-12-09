@@ -3,10 +3,11 @@ import { $ } from './util';
 import { state, gate, hooks } from './state';
 import { backend, startBackend } from './backend';
 import { renderBoard, tick } from './board';
-import { setStatus, updateAdmin, updateFavBadge, updateMe, guardProfile } from './chrome';
+import { setStatus, updateAdmin, updateFavBadge, updateMe, updateMsgBadge, guardProfile, requireUser } from './chrome';
 import { isModalOpen, closeModal } from './modal';
 import { openInfo } from './views/info';
 import { openFavs } from './views/favs';
+import { openInbox } from './views/chat';
 import { openFilters } from './views/filters';
 import { openAdmin } from './views/report';
 import { openSell } from './views/sell';
@@ -16,11 +17,13 @@ hooks.renderAll = renderAll;
 hooks.updateMe = updateMe;
 hooks.updateFavBadge = updateFavBadge;
 hooks.updateAdmin = updateAdmin;
+hooks.updateMsgBadge = updateMsgBadge;
 
 // header + footer buttons
 document.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => { b.onclick = () => openInfo(b.dataset.i!); });
 $('adminBtn').onclick = async () => { await backend.refreshReports?.(); openAdmin(); };
 $('favBtn').onclick = openFavs;
+$('msgBtn').onclick = () => requireUser(() => openInbox());
 $('fBtn').onclick = openFilters;
 $('sellBtn').onclick = () => guardProfile(() => openSell());
 
@@ -46,4 +49,5 @@ await startBackend();
 updateMe();
 updateFavBadge();
 updateAdmin();
+updateMsgBadge();
 renderAll();

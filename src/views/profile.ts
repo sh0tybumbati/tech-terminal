@@ -1,6 +1,6 @@
 import { COLORS } from '../catalog';
 import type { Listing, Review } from '../types';
-import { state, expired, myProfile } from '../state';
+import { state, expired, myProfile, canReview } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, show } from '../modal';
@@ -8,6 +8,8 @@ import { avatar, guardProfile, starsEl } from '../chrome';
 import { signOut } from '../session';
 import { openDetail } from './detail';
 import { openSell } from './sell';
+
+let keptReview: { id: string; node: HTMLDivElement } | null = null;
 
 export function openProfile(id: string, silent?: boolean) {
   const p = state.profiles[id], mine = id === state.myId;
@@ -35,8 +37,14 @@ export function openProfile(id: string, silent?: boolean) {
     el('div', { class: 'sec-h' }, 'Reviews'),
     rv.length ? rv.slice(0, 6).map((r) => el('div', { class: 'rev' }, el('div', { style: 'display:flex;gap:8px;align-items:center' }, avatar(state.profiles[r.by] || { name: '?' }, 24), el('b', {}, state.profiles[r.by]?.name || 'A buyer'), el('span', { class: 'stars' }, '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars)), el('small', { style: 'color:var(--mut)' }, ago(r.ts))), r.text ? el('div', { style: 'margin-top:4px' }, r.text) : null)) : el('div', { style: 'color:var(--mut)' }, 'No reviews yet.'),
   ];
-  if (!mine && !silent) kids.push(state.mode === 'live' ? el('div', { class: 'note blue' }, 'You can review a seller after messaging them. In-app chat is coming soon.') : reviewForm(id, myRv));
-  else if (!mine) kids.push(el('div', { class: 'note blue' }, 'Reviews and ratings update live.'));
+  if (!mine) {
+    // live refreshes re-render this dialog; keep the same form element so a half-written review survives them
+    if (!canReview(id)) kids.push(el('div', { class: 'note blue' }, 'You can review a seller once they’ve replied to a message from you.'));
+    else {
+      if (!silent || keptReview?.id !== id) keptReview = { id, node: reviewForm(id, myRv) };
+      kids.push(keptReview.node);
+    }
+  }
   kids.push(el('div', { class: 'acts' }, mine && state.mode === 'live' ? el('button', { class: 'btn ghost', onclick: async () => { closeModal(); await signOut(); toast('Signed out.'); } }, 'Sign out') : null, mine ? el('button', { class: 'btn ghost', onclick: () => openProfileForm(false) }, 'Edit profile') : null, el('button', { class: 'btn', onclick: closeModal }, 'Close')));
   show(kids, { live: () => openProfile(id, true), silent });
 }

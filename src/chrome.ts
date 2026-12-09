@@ -1,6 +1,6 @@
 // Header and small shared UI: status pill, who-am-I button, favourite badge, session guards.
 import { $, el, toast } from './util';
-import { state, active, myProfile, ratingOf } from './state';
+import { state, active, myProfile, ratingOf, unreadTotal } from './state';
 import { backend } from './backend';
 import { openProfile, openProfileForm } from './views/profile';
 import { openSignIn } from './views/auth';
@@ -41,6 +41,15 @@ export function updateAdmin() {
 }
 
 export const updateFavBadge = () => { $('favN').textContent = String(state.favs.length); };
+
+const BASE_TITLE = document.title;
+/** Unread message count on the header button and in the browser tab title. */
+export function updateMsgBadge() {
+  const n = unreadTotal();
+  $('msgN').textContent = String(n);
+  $('msgBtn').classList.toggle('has', n > 0);
+  document.title = (n ? '(' + n + ') ' : '') + BASE_TITLE;
+}
 
 export function ready() {
   if (!state.store || !state.profilesReady) { toast('Still connecting – try again in a moment.'); return false; }

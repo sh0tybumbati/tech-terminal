@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  friendlyError, listingToRow, pathFromPublicUrl, reviewsFromRows, rowToListing, rowToProfile, rowToReport, rowToSearch,
+  buildThreads, friendlyError, groupMessages, listingToRow, rowToMessage, pathFromPublicUrl, reviewsFromRows, rowToListing, rowToProfile, rowToReport, rowToSearch,
   type ListingRow,
 } from '../src/backend/mapping';
 
@@ -82,5 +82,38 @@ describe('friendlyError', () => {
   });
   it('passes unknown messages through unchanged', () => {
     expect(friendlyError('something odd')).toBe('something odd');
+  });
+});
+
+describe('chat threads', () => {
+  const T = (id: string, buyer = 'b', seller = 's') => ({ id, listing_id: 'l' + id, buyer_id: buyer, seller_id: seller, created_at: '2026-12-01T10:00:00Z' });
+  const M = (id: number, thread: string, sender: string, body: string, at: string, read = false) =>
+    rowToMessage({ id, thread_id: thread, sender_id: sender, body, created_at: at, read_at: read ? at : null });
+  it('maps a message row', () => {
+    expect(M(7, 't1', 'b', 'hi', '2026-12-01T10:05:00Z')).toMatchObject({ id: '7', threadId: 't1', senderId: 'b', body: 'hi', read: false });
+  });
+  it('orders each thread oldest first, even when rows arrive newest first', () => {
+    const g = groupMessages([M(3, 't1', 's', 'c', '2026-12-01T10:03:00Z'), M(1, 't1', 'b', 'a', '2026-12-01T10:01:00Z'), M(2, 't1', 's', 'b', '2026-12-01T10:02:00Z')]);
+    expect(g.t1.map((m) => m.body)).toEqual(['a', 'b', 'c']);
+  });
+  it('summarises threads: newest first, last message, unread count, seller reply', () => {
+    const g = groupMessages([
+      M(1, 't1', 'b', 'still there?', '2026-12-01T10:01:00Z'),
+      M(2, 't1', 's', 'yes!', '2026-12-01T10:02:00Z'),
+      M(3, 't2', 'b', 'hello', '2026-12-01T11:00:00Z'),
+    ]);
+    const out = buildThreads([T('t1'), T('t2')], g, 'b');
+    expect(out.map((t) => t.id)).toEqual(['t2', 't1']);
+    expect(out[1]).toMatchObject({ last: 'yes!', lastBy: 's', unread: 1, sellerReplied: true });
+    expect(out[0]).toMatchObject({ last: 'hello', unread: 0, sellerReplied: false });
+    // the seller's own view: the buyer's unanswered message is unread for them
+    expect(buildThreads([T('t2')], g, 's')[0].unread).toBe(1);
+  });
+  it('a thread with no messages has an empty last line', () => {
+    expect(buildThreads([T('t9')], {}, 'b')[0]).toMatchObject({ last: '', unread: 0, sellerReplied: false });
+  });
+  it('explains the chat limits', () => {
+    expect(friendlyError('Too many messages: slow down')).toMatch(/too fast/);
+    expect(friendlyError('Too many conversations started today')).toMatch(/Try again tomorrow/);
   });
 });

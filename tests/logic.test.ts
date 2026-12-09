@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { describeSearch, filterLabels, filtersActive, passes } from '../src/filter';
+import { describeSearch, filterLabels, filtersActive, passes, sortListings, storageGB, SORTS } from '../src/filter';
 import { F0, EXP_MS, expired, live, ratingOf, state } from '../src/state';
 import { seedDemo } from '../src/demo';
 import { ago, money, num } from '../src/util';
@@ -38,9 +38,10 @@ describe('passes()', () => {
 });
 
 describe('filter chips and saved-search names', () => {
-  it('counts active filters, including a non-default sort', () => {
+  it('counts active filters; the sort order is not a filter', () => {
     expect(filtersActive(F0())).toBe(0);
-    expect(filtersActive({ ...F0(), brand: 'Apple', sort: 'low', unlocked: true })).toBe(3);
+    expect(filtersActive({ ...F0(), brand: 'Apple', unlocked: true })).toBe(2);
+    expect(filtersActive({ ...F0(), sort: 'low' })).toBe(0);
   });
   it('each chip removes only its own filter', () => {
     const f = { ...F0(), brand: 'Apple', min: '1000', max: '5000', unlocked: true };
@@ -51,7 +52,7 @@ describe('filter chips and saved-search names', () => {
   });
   it('names a search from its text and filters', () => {
     expect(describeSearch('', F0())).toBe('Everything');
-    expect(describeSearch('pro max', { ...F0(), brand: 'Apple', sort: 'high' })).toBe('“pro max” · Apple · Priciest first');
+    expect(describeSearch('pro max', { ...F0(), brand: 'Apple', sort: 'high' })).toBe('“pro max” · Apple · Price: high to low');
   });
 });
 
@@ -109,5 +110,33 @@ describe('formatting', () => {
     expect(ago(t - 3 * 3_600_000)).toBe('3 h ago');
     expect(ago(t - 2 * 86_400_000)).toBe('2 d ago');
     vi.useRealTimers();
+  });
+});
+
+describe('sort order', () => {
+  const a = phone({ id: 'a', model: 'Galaxy S24', year: 2024, storage: '256 GB', price: 40000, createdAt: 3000 });
+  const b = phone({ id: 'b', model: 'Galaxy S9', year: 2018, storage: '1 TB', price: 9000, createdAt: 1000 });
+  const c = phone({ id: 'c', model: 'Galaxy S22', year: 2022, storage: '128 GB', price: 25000, createdAt: 2000 });
+  const ids = (s: Parameters<typeof sortListings>[1], list = [a, b, c]) => sortListings(list, s).map((l) => l.id).join('');
+  it('defaults to newest post first, and can reverse it', () => {
+    expect(SORTS[0][0]).toBe('new');
+    expect(ids('new')).toBe('acb');
+    expect(ids('old')).toBe('bca');
+  });
+  it('sorts by year, size (TB counts as 1024 GB), price and model in both directions', () => {
+    expect(ids('year-desc')).toBe('acb'); expect(ids('year-asc')).toBe('bca');
+    expect(ids('size-desc')).toBe('bac'); expect(ids('size-asc')).toBe('cab');
+    expect(ids('low')).toBe('bca'); expect(ids('high')).toBe('acb');
+    expect(ids('model-asc')).toBe('bca'); expect(ids('model-desc')).toBe('acb'); // numbers sort naturally: S9 < S22 < S24
+  });
+  it('breaks ties by newest post and does not change the input list', () => {
+    const t1 = phone({ id: 't1', price: 100, createdAt: 10 }), t2 = phone({ id: 't2', price: 100, createdAt: 20 });
+    expect(ids('low', [t1, t2])).toBe('t2t1');
+    const list = [a, b, c];
+    sortListings(list, 'low');
+    expect(list.map((l) => l.id).join('')).toBe('abc');
+  });
+  it('reads storage sizes', () => {
+    expect([storageGB('64 GB'), storageGB('1 TB'), storageGB('2 TB'), storageGB('')]).toEqual([64, 1024, 2048, 0]);
   });
 });

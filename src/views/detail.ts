@@ -4,6 +4,7 @@ import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, hasLiveModal, phoneArt, show } from '../modal';
 import { avatar, guardProfile, requireUser, starsEl, toggleFav } from '../chrome';
+import { messageSeller } from './chat';
 import { openProfile } from './profile';
 import { openReport } from './report';
 import { openSell } from './sell';
@@ -37,6 +38,12 @@ export function openDetail(id: string, silent?: boolean) {
       cb.replaceWith(el('span', { style: 'font-weight:600' }, l.contact || 'Not shared – ask the seller in person'));
     }),
   }, 'Show contact');
+  const chatting = state.threads.some((t) => t.listingId === id && t.last);
+  const sample = l.demo && state.mode === 'live';
+  const msgBtn = sample
+    ? el('span', { class: 'tag', title: 'Sample listings are placeholders, so there is nobody to reply.' }, 'Sample listing – can’t be messaged')
+    : l.status === 'sold' ? null
+      : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageSeller(id); }) }, chatting ? '✉ Continue chat' : '✉ Message seller');
   const checks = [l.tested && 'Fully tested', l.unlocked && 'Unlocked', l.box && 'Box & accessories'].filter(Boolean).join(', ') || 'None claimed';
   const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Meet-up area', sellerCity(l) || 'Ask seller'], ['Checks', checks], ['Posted', ago(l.createdAt)]];
   const dropped = !!l.prevPrice && l.prevPrice > l.price;
@@ -52,6 +59,7 @@ export function openDetail(id: string, silent?: boolean) {
         l.notes ? el('div', { style: 'white-space:pre-wrap;margin:4px 0 8px' }, l.notes) : null,
         el('div', { class: 'seller', onclick: () => openProfile(l.sellerId), role: 'button', tabindex: '0' }, avatar(sp || { name }, 40), el('div', {}, el('b', {}, name), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, sellerCity(l) || 'Seller'), starsEl(l.sellerId))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
+          mine ? null : msgBtn,
           mine ? null : cb,
           el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, faved ? '♥ Saved' : '♡ Save'),
           mine ? null : el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => openReport(l)) }, '⚑ Report')),

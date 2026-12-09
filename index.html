@@ -16,6 +16,7 @@
   </a>
   <div class="hr">
     <span class="pill" id="status"><i></i><span>Connecting…</span></span>
+    <button class="icon-btn" id="msgBtn" aria-label="Messages">✉ <span id="msgN">0</span></button>
     <button class="icon-btn" id="favBtn" aria-label="Saved phones">♥ <span id="favN">0</span></button>
     <button class="icon-btn" id="adminBtn" style="display:none">⚑ Reports <span id="repN">0</span></button>
     <div id="me"></div>
@@ -34,7 +35,7 @@
   </div>
   <div class="gate">
     <div class="row"><div class="chips" id="gate"></div>
-      <div class="tools"><input id="q" type="search" placeholder="Search phones…  ( / )" aria-label="Search phones"><button class="fbtn" id="fBtn">⚙ Filters</button></div></div>
+      <div class="tools"><input id="q" type="search" placeholder="Search phones…  ( / )" aria-label="Search phones"><select class="sortsel" id="sortSel" aria-label="Sort order" title="Sort order"></select><button class="fbtn" id="fBtn">⚙ Filters</button></div></div>
     <div class="fchips" id="fchips"></div>
     <div class="hint" id="hint"></div>
   </div>

@@ -3,13 +3,15 @@ import type { Session } from '@supabase/supabase-js';
 import type { Backend, Listing, Profile } from '../types';
 import { state, hooks } from '../state';
 import { sb } from '../supabase';
-import { refreshModal } from '../modal';
+import { isModalOpen, refreshModal } from '../modal';
 import { toast } from '../util';
+import { unreadTotal } from '../state';
 import { openNewPassword } from '../views/auth';
 import { takePending } from '../session';
 import {
-  PHOTO_BUCKET, friendlyError, listingToRow, pathFromPublicUrl, reviewsFromRows, rowToListing, rowToProfile, rowToReport, rowToSearch,
-  type ListingRow, type ProfileRow, type ReportRow, type ReviewRow, type SearchRow,
+  PHOTO_BUCKET, buildThreads, friendlyError, groupMessages, listingToRow, pathFromPublicUrl, reviewsFromRows, rowToListing, rowToMessage, rowToProfile,
+  rowToReport, rowToSearch,
+  type ListingRow, type MessageRow, type ProfileRow, type ReportRow, type ReviewRow, type SearchRow, type ThreadRow,
 } from './mapping';
 
 const db = () => { if (!sb) throw new Error('Supabase is not configured'); return sb; };
@@ -54,6 +56,34 @@ async function loadReports() {
   state.reports = rows.map(rowToReport);
 }
 
+/** My conversations, the latest messages across them, and who I have blocked. */
+async function loadChat() {
+  const [t, m, b] = await Promise.all([
+    db().from('threads').select('id,listing_id,buyer_id,seller_id,created_at'),
+    db().from('messages').select('id,thread_id,sender_id,body,created_at,read_at').order('created_at', { ascending: false }).limit(1000),
+    db().from('blocks').select('blocked_id'),
+  ]);
+  const before = unreadTotal();
+  const grouped = groupMessages((must(m) as MessageRow[]).map(rowToMessage));
+  // keep any longer history a thread view already fetched
+  for (const k of Object.keys(state.messages)) if ((state.messages[k]?.length ?? 0) > (grouped[k]?.length ?? 0)) grouped[k] = mergeMsgs(state.messages[k], grouped[k] ?? []);
+  state.messages = grouped;
+  state.threads = buildThreads(must(t) as ThreadRow[], grouped, uid());
+  state.blocked = new Set((must(b) as { blocked_id: string }[]).map((x) => x.blocked_id));
+  const after = unreadTotal();
+  if (after > before && before >= 0 && chatLoaded) {
+    const t0 = state.threads.find((x) => x.unread > 0 && x.lastBy !== state.myId && !(isModalOpen() && x.id === state.viewingThread));
+    if (t0) toast('New message from ' + (state.profiles[t0.lastBy]?.name ?? 'someone'));
+  }
+  chatLoaded = true;
+}
+let chatLoaded = false;
+const mergeMsgs = (a: import('../types').Message[], b: import('../types').Message[]) => {
+  const byId = new Map<string, import('../types').Message>();
+  for (const x of [...a, ...b]) byId.set(x.id, x);
+  return [...byId.values()].sort((x, y) => x.ts - y.ts || Number(x.id) - Number(y.id));
+};
+
 /** Everything that only a signed-in person can see: contacts, favourites, saved searches, moderator inbox. */
 async function loadPrivate() {
   const id = uid();
@@ -72,6 +102,7 @@ async function loadPrivate() {
   serverSearchIds = new Set(state.searches.map((x) => x.id));
   state.isAdmin = !!must(m);
   await loadReports();
+  await loadChat();
   for (const l of state.listings) l.contact = contacts[l.id];
   if (state.profiles[id]) state.profiles[id].contact = myContact;
 }
@@ -79,11 +110,12 @@ async function loadPrivate() {
 function clearPrivate() {
   contacts = {}; myContact = undefined; serverFavs = new Set(); serverSearchIds = new Set();
   state.favs = []; state.searches = []; state.isAdmin = false; state.reports = [];
+  state.threads = []; state.messages = {}; state.blocked = new Set(); state.viewingThread = null; chatLoaded = false;
   for (const l of state.listings) l.contact = undefined;
   for (const p of Object.values(state.profiles)) p.contact = undefined;
 }
 
-const refreshAll = () => { hooks.renderAll(); hooks.updateMe(); hooks.updateFavBadge(); hooks.updateAdmin(); refreshModal(); };
+const refreshAll = () => { hooks.renderAll(); hooks.updateMe(); hooks.updateFavBadge(); hooks.updateAdmin(); hooks.updateMsgBadge(); refreshModal(); };
 
 // ---------- session ----------
 async function applySession(session: Session | null) {
@@ -115,6 +147,8 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'listing_photos' }, () => soon('listings', loadListings))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => soon('profiles', async () => { await loadProfiles(); await loadListings(); }))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, () => soon('reviews', loadReviews))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => { if (state.user) soon('chat', loadChat); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'threads' }, () => { if (state.user) soon('chat', loadChat); })
     .subscribe();
 }
 
@@ -247,6 +281,55 @@ export const supabaseBackend: Backend = {
     must(await db().from('profiles').delete().eq('id', id)); // everything of theirs cascades
     await removePhotos(mine);
     await db().auth.signOut(); // the sign-in account itself stays; only the board data is erased
+  },
+  async openThread(listingId) {
+    const me = uid();
+    const l = state.listings.find((x) => x.id === listingId);
+    if (!l) throw new Error('That listing is no longer available.');
+    if (l.sellerId === me) throw new Error('That’s your own listing.');
+    if (l.demo) throw new Error('This is a sample listing, so there’s nobody to reply. Try a real listing.');
+    const have = () => state.threads.find((t) => t.listingId === listingId && t.buyerId === me);
+    if (have()) return have()!.id;
+    const ins = await db().from('threads').insert({ listing_id: listingId, buyer_id: me, seller_id: l.sellerId }).select('id').single();
+    if (ins.error) {
+      if (!ins.error.message.includes('duplicate')) throw new Error(friendlyError(ins.error.message));
+      const again = await db().from('threads').select('id').eq('listing_id', listingId).eq('buyer_id', me).single();
+      return (must(again) as { id: string }).id;
+    }
+    await loadChat();
+    refreshAll();
+    return (ins.data as { id: string }).id;
+  },
+  async loadMessages(threadId) {
+    const rows = must(await db().from('messages').select('id,thread_id,sender_id,body,created_at,read_at').eq('thread_id', threadId).order('created_at', { ascending: false }).limit(500)) as MessageRow[];
+    state.messages[threadId] = mergeMsgs([], rows.map(rowToMessage));
+    state.threads = buildThreads(
+      state.threads.map((t) => ({ id: t.id, listing_id: t.listingId, buyer_id: t.buyerId, seller_id: t.sellerId, created_at: new Date(t.createdAt).toISOString() })),
+      state.messages, uid());
+  },
+  async sendMessage(threadId, body) {
+    const r = await db().from('messages').insert({ thread_id: threadId, sender_id: uid(), body: body.trim() });
+    if (r.error) throw new Error(r.error.message.toLowerCase().includes('row-level security') ? 'That message could not be sent.' : friendlyError(r.error.message));
+    await loadChat();
+    refreshAll();
+  },
+  async markRead(threadId) {
+    const me = uid();
+    const mine = state.messages[threadId] ?? [];
+    if (!mine.some((m) => m.senderId !== me && !m.read)) return;
+    for (const m of mine) if (m.senderId !== me) m.read = true; // optimistic; the server confirms below
+    state.threads = buildThreads(
+      state.threads.map((t) => ({ id: t.id, listing_id: t.listingId, buyer_id: t.buyerId, seller_id: t.sellerId, created_at: new Date(t.createdAt).toISOString() })),
+      state.messages, me);
+    hooks.updateMsgBadge();
+    must(await db().from('messages').update({ read_at: new Date().toISOString() }).eq('thread_id', threadId).neq('sender_id', me).is('read_at', null));
+  },
+  async setBlocked(userId, blocked) {
+    const me = uid();
+    if (blocked) must(await db().from('blocks').upsert({ blocker_id: me, blocked_id: userId }, { onConflict: 'blocker_id,blocked_id', ignoreDuplicates: true }));
+    else must(await db().from('blocks').delete().eq('blocker_id', me).eq('blocked_id', userId));
+    if (blocked) state.blocked.add(userId); else state.blocked.delete(userId);
+    refreshAll();
   },
   async refreshReports() {
     await loadReports();

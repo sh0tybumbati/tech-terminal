@@ -33,6 +33,11 @@ try {
   await p.click('.modal >> text=Password');
   assert(await p.locator('.modal input[type=password]').count(), 'password option');
   await p.keyboard.press('Escape');
+  // regression: closing the sign-in dialog straight away must not let the late provider lookup reopen it
+  await p.click('#sellBtn');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(2500);
+  assert(!(await p.evaluate(() => document.getElementById('back').classList.contains('show'))), 'sign-in dialog stays closed');
   // search works against live data
   await p.fill('#q', 'galaxy');
   await p.waitForTimeout(800);

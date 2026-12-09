@@ -48,6 +48,46 @@ try {
   await p.reload();
   await p.waitForTimeout(1200);
   assert.match(await p.textContent('#me'), /Test/, 'profile persisted');
+
+  // one held brand fills BOTH platforms (6 + 6), then both page on together
+  const model = (i) => p.locator(`#p${i} .r:not(.empty)`).count();
+  await p.click('#gate >> text=/^Apple/');
+  await p.waitForTimeout(2500);
+  const listed = +/(\d+) listed/.exec(await p.textContent('#p0 .foot'))[1];
+  assert(listed > 6, 'the demo has more than six Apple phones');
+  assert.equal(await model(0), 6, 'platform 1 full');
+  assert.equal(await model(1), Math.min(6, listed - 6), 'platform 2 takes the next phones');
+  const names = async (i) => (await p.locator(`#p${i} .r:not(.empty)`).evaluateAll((rs) => rs.map((r) => r.getAttribute('aria-label')))).join('|');
+  assert.notEqual(await names(0), await names(1), 'platforms show different phones');
+  assert.equal(await p.textContent('#p1 .foot'), await p.textContent('#p0 .foot'), 'both platforms report the same brand total and page');
+  assert.match(await p.textContent('#hint'), /both platforms/);
+
+  // sort order: default newest first; price low to high reorders the held brand
+  assert.equal(await p.inputValue('#sortSel'), 'new');
+  await p.selectOption('#sortSel', 'low');
+  await p.waitForTimeout(2500);
+  const price = async (i) => (await p.locator(`#p${i} .r:not(.empty)`).evaluateAll((rs) => rs.map((r) => +r.getAttribute('aria-label').split('₱')[1].replace(/,/g, ''))));
+  const all = [...(await price(0)), ...(await price(1))];
+  assert.deepStrictEqual(all, [...all].sort((x, y) => x - y), 'prices ascend across both platforms');
+  await p.click('#gate >> text=/^Apple/'); // release
+  assert.equal(await p.inputValue('#sortSel'), 'low', 'sort survives releasing a brand');
+  await p.selectOption('#sortSel', 'new');
+
+  // chat (demo): message a seller, see it in the thread and the inbox
+  await p.fill('#q', '');
+  await p.waitForTimeout(500);
+  await p.locator('.r:not(.empty)').first().click();
+  await p.click('.modal >> text=Message seller');
+  await p.fill('.modal textarea', 'Is this still available?');
+  await p.click('.modal button:text-is("Send")');
+  await p.waitForSelector('.modal .bub.me >> text=Is this still available?');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.textContent('#msgN'), '0', 'own messages are not unread');
+  await p.click('#msgBtn');
+  assert.match(await p.textContent('.modal'), /Is this still available\?/, 'inbox lists the conversation');
+  await p.click('.modal .chatrow');
+  await p.waitForSelector('.modal .bub.me');
+  await p.keyboard.press('Escape');
   assert.deepStrictEqual(errs, [], 'no page errors');
   console.log('smoke test passed');
 } catch (e) {

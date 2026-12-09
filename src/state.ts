@@ -1,4 +1,4 @@
-import type { Filters, Listing, Profile, Report, Reviews, SavedSearch } from './types';
+import type { Filters, Listing, Message, Profile, Report, Reviews, SavedSearch, Thread } from './types';
 
 export const CYCLE_MS = 8000;
 export const EXP_MS = 30 * 864e5;
@@ -27,6 +27,11 @@ export const state = {
   favs: [] as string[],
   searches: [] as SavedSearch[],
   seedMode: false,
+  threads: [] as Thread[],
+  messages: {} as Record<string, Message[]>,
+  blocked: new Set<string>(),
+  /** Thread currently open on screen, so a new message in it does not also raise a toast. */
+  viewingThread: null as string | null,
 };
 
 /** What the board is showing: search text, held brands, search page, filters, and the two platforms' own state. */
@@ -50,6 +55,7 @@ export const hooks = {
   updateMe: () => {},
   updateFavBadge: () => {},
   updateAdmin: () => {},
+  updateMsgBadge: () => {},
 };
 
 export const live = (l: Listing) => l.status !== 'sold' && !state.hiddenIds.has(l.id) && (l.demo || Date.now() - l.createdAt < EXP_MS);
@@ -67,3 +73,8 @@ export function ratingOf(id: string) {
   }
   return { n, avg: n ? s / n : 0 };
 }
+
+export const unreadTotal = () => state.threads.reduce((n, t) => n + t.unread, 0);
+/** Buyers may review a seller once that seller has actually written back in a conversation the buyer opened. */
+export const canReview = (sellerId: string) =>
+  state.mode === 'local' || state.threads.some((t) => t.buyerId === state.myId && t.sellerId === sellerId && t.sellerReplied);

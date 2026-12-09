@@ -153,10 +153,19 @@ begin
   begin insert into public.reviews (reviewer_id, seller_id, stars) values (c, a, 5);
   exception when others then ok := true; det := ''; end;
   reset role; perform pg_temp.rec('cannot review a seller you never chatted with', ok, det);
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin insert into public.reviews (reviewer_id, seller_id, stars) values (b, a, 4);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('cannot review a seller who never replied', ok, det);
+  perform pg_temp.act(a); insert into public.messages (thread_id, sender_id, body) values (thr, a, 'hi, still available'); reset role;
   perform pg_temp.act(b); ok := false; det := '';
   begin insert into public.reviews (reviewer_id, seller_id, stars) values (b, a, 4); ok := true;
   exception when others then det := sqlerrm; end;
-  reset role; perform pg_temp.rec('can review a seller you chatted with', ok, det);
+  reset role; perform pg_temp.rec('can review a seller who replied in a thread you opened', ok, det);
+  perform pg_temp.act(a); ok := false; det := 'allowed';
+  begin insert into public.reviews (reviewer_id, seller_id, stars) values (a, b, 5);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('a seller cannot review the buyer (reviews are about sellers)', ok, det);
 
   -- 6. profiles
   perform pg_temp.act(b);
@@ -306,6 +315,33 @@ begin
   perform pg_temp.act(a);
   select count(*) into n from storage.objects where bucket_id = 'listing-photos' and name = b || '/p.jpg';
   reset role; perform pg_temp.rec('cannot see another user''s storage object', n = 0, 'saw ' || n);
+
+  -- 12. chat guard rails
+  perform pg_temp.act(b);
+  insert into public.messages (thread_id, sender_id, body, created_at) values (thr, b, 'time travel', now() + interval '10 years') returning id into msg;
+  reset role;
+  select (created_at < now() + interval '1 minute') into ok from public.messages where id = msg;
+  perform pg_temp.rec('message created_at cannot be set in the future', ok);
+
+  -- demo sellers cannot be messaged
+  update public.profiles set is_demo = true where id = a;
+  perform pg_temp.act(c); ok := false; det := 'allowed';
+  begin insert into public.threads (listing_id, buyer_id, seller_id) values (lst, c, a);
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('cannot open a thread with a demo seller', ok, det);
+  update public.profiles set is_demo = false where id = a;
+
+  -- rate limit: the 21st message inside a minute is refused
+  perform pg_temp.act(b); ok := false; det := 'allowed';
+  begin
+    for i in 1..25 loop insert into public.messages (thread_id, sender_id, body) values (thr, b, 'spam ' || i); end loop;
+  exception when others then ok := true; det := ''; end;
+  reset role; perform pg_temp.rec('message flood is rate limited', ok, det);
+
+  -- blocks are private to the blocker
+  perform pg_temp.act(a); insert into public.blocks values (a, c); reset role;
+  perform pg_temp.act(c); select count(*) into n from public.blocks; reset role;
+  perform pg_temp.rec('a blocked user cannot see who blocked them', n = 0, 'saw ' || n);
 
   -- The management API truncates long error text, so report only a count plus the failures.
   s := current_setting('t.res');

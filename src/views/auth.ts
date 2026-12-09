@@ -1,6 +1,6 @@
 // Sign in / create an account (live backend). Browsing never needs this; posting, saving and contacting do.
 import { el, toast } from '../util';
-import { closeModal, show } from '../modal';
+import { closeModal, show, isModalOpen } from '../modal';
 import {
   enabledProviders, oauthSignIn, passwordSignIn, passwordSignUp, sendEmailCode, sendPasswordReset, setNewPassword, setPending, verifyEmailCode,
   type Providers,
@@ -33,7 +33,7 @@ export function openSignIn(next?: () => void) {
   let first = true;
   function draw() {
     // late async redraws (provider list) must not resurrect a dialog the person already closed or replaced
-    if (!first && !document.querySelector('#modal h2[data-signin]')) return;
+    if (!first && (!isModalOpen() || !document.querySelector('#modal h2[data-signin]'))) return; // a closed dialog keeps its old content, so also check it is open
     first = false;
     const email = el('input', { type: 'email', placeholder: 'you@example.com', autocomplete: 'email', value: sentTo ?? '' });
     const social = el('div', { style: 'display:flex;flex-direction:column;gap:8px;margin:12px 0 4px' });

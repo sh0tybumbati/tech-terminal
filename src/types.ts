@@ -45,7 +45,14 @@ export interface Report {
   reason: string; detail: string; by: string; ts: number;
 }
 
-export type Sort = 'new' | 'low' | 'high' | 'near';
+export interface Message { id: string; threadId: string; senderId: string; body: string; ts: number; read: boolean }
+/** One conversation about one listing between a buyer and the listing's seller. */
+export interface Thread {
+  id: string; listingId: string; buyerId: string; sellerId: string; createdAt: number;
+  lastAt: number; last: string; lastBy: string; unread: number; sellerReplied: boolean;
+}
+
+export type Sort = 'new' | 'old' | 'year-desc' | 'year-asc' | 'size-desc' | 'size-asc' | 'low' | 'high' | 'model-asc' | 'model-desc' | 'near';
 export interface Filters {
   min: string; max: string; conds: string[]; batt: string;
   unlocked: boolean; tested: boolean; photos: boolean;
@@ -67,6 +74,14 @@ export interface Backend {
   saveFavs(ids: string[]): Promise<void>;
   saveSearches(list: SavedSearch[]): Promise<void>;
   deleteMine(): Promise<void>;
+  /** Find or start my conversation with a listing's seller; resolves to the thread id. */
+  openThread(listingId: string): Promise<string>;
+  /** Fetch the full message history of one thread into `state.messages`. */
+  loadMessages(threadId: string): Promise<void>;
+  sendMessage(threadId: string, body: string): Promise<void>;
+  /** Mark everything the other person wrote in this thread as read. */
+  markRead(threadId: string): Promise<void>;
+  setBlocked(userId: string, blocked: boolean): Promise<void>;
   /** Re-read the moderator inbox (live backend only). */
   refreshReports?(): Promise<void>;
 }
