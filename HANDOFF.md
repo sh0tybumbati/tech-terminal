@@ -37,7 +37,8 @@ tests/smoke.mjs              Playwright smoke test of the demo build (dist-demo)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
 tests/live-signed-in.mjs     signed-in end-to-end against the live project (needs the secret key; not in CI)
 tests/live-chat.mjs          two-user chat end-to-end against the live project (secret key; not in CI)
-tests/mapping.test.ts        unit tests for the row mapping
+tests/mapping.test.ts        unit tests for the row mapping and chat threads
+tests/places.test.ts         place matching, distance, radius filter and nearest-first sort
 tests/rls.sql                60 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser test, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
@@ -98,6 +99,15 @@ The interim contact tables stay as an optional "share my Viber/phone" shown on r
 **Board:** holding ONE brand puts it on both platforms (first six, then the next six; both page on together). A sort
 selector beside Filters (posted, year, size, price, model, each both ways; default newest posted) applies to brand paging
 and search results and survives pinning and clearing filters (`sortListings` in `src/filter.ts`).
+
+**Location (done, coarse and private):** `src/places.ts` holds ~120 Philippine cities with city-centre coordinates and
+aliases (QC, BGC, Alabang, Cubao…); `findPlace()` maps free-text cities (profile, listing meet-up area) to them, so no
+schema change was needed and unknown towns simply have no distance. 📍 chip under the board (`views/location.ts`):
+pick a city or "Use my location" (browser geolocation is reduced to the nearest listed city ON THE DEVICE; coordinates are
+never stored or sent). The chosen area lives in `localStorage` (`pg-near`), falling back to the profile city. Uses: sort
+"Nearest first", a "Within N km" filter (Filters dialog), and "≈ N km from <area>" on a listing. Distances are
+city-centre to city-centre. To add a place, append a row to `RAW` in `src/places.ts` (tests check names are unique and in
+the Philippines). Not built: a map, barangay-level areas.
 
 **Not built yet:** moderator panel UI (reports list exists), saved-search emails when the page is closed (Edge Function +
 SMTP), push/email notifications for new messages, pagination (the board loads every listing; fine for a few thousand),

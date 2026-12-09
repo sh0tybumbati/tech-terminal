@@ -1,9 +1,10 @@
+import { lsGet } from './util';
 import type { Filters, Listing, Message, Profile, Report, Reviews, SavedSearch, Thread } from './types';
 
 export const CYCLE_MS = 8000;
 export const EXP_MS = 30 * 864e5;
 
-export const F0 = (): Filters => ({ min: '', max: '', conds: [], batt: '', unlocked: false, tested: false, photos: false, storage: '', brand: '', sort: 'new' });
+export const F0 = (): Filters => ({ min: '', max: '', conds: [], batt: '', unlocked: false, tested: false, photos: false, storage: '', brand: '', sort: 'new', near: '', within: '' });
 
 export interface PanelState { brand: string | null; page: number; t0: number; hold: number }
 
@@ -40,7 +41,7 @@ export const gate = {
   pins: [] as string[],
   sp: 0,
   paused: false,
-  f: F0(),
+  f: { ...F0(), near: lsGet<string>('pg-near', '') } as Filters, // the chosen area is remembered in this browser only
   pn: [
     { brand: null, page: 0, t0: Date.now(), hold: 0 },
     { brand: null, page: 0, t0: Date.now() - 4000, hold: 0 },

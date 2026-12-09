@@ -6,6 +6,8 @@ import { closeModal, confirmBtn, hasLiveModal, phoneArt, show } from '../modal';
 import { avatar, guardProfile, requireUser, starsEl, toggleFav } from '../chrome';
 import { messageSeller } from './chat';
 import { openProfile } from './profile';
+import { kmLabel } from '../places';
+import { kmFrom, originPlace } from '../where';
 import { openReport } from './report';
 import { openSell } from './sell';
 
@@ -45,7 +47,7 @@ export function openDetail(id: string, silent?: boolean) {
     : l.status === 'sold' ? null
       : el('button', { class: 'btn sm', onclick: () => guardProfile(() => { void messageSeller(id); }) }, chatting ? '✉ Continue chat' : '✉ Message seller');
   const checks = [l.tested && 'Fully tested', l.unlocked && 'Unlocked', l.box && 'Box & accessories'].filter(Boolean).join(', ') || 'None claimed';
-  const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Meet-up area', sellerCity(l) || 'Ask seller'], ['Checks', checks], ['Posted', ago(l.createdAt)]];
+  const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Meet-up area', (sellerCity(l) || 'Ask seller') + (kmFrom(l) != null ? ' · ' + (kmFrom(l)! < 3 ? 'in your area' : kmLabel(kmFrom(l)!) + ' from ' + originPlace()!.name) : '')], ['Checks', checks], ['Posted', ago(l.createdAt)]];
   const dropped = !!l.prevPrice && l.prevPrice > l.price;
   const stale = Date.now() - l.createdAt > 7 * 864e5;
   show([

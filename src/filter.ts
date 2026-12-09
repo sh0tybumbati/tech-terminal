@@ -2,7 +2,8 @@ import type { Filters, Listing, Sort } from './types';
 import { money } from './util';
 
 /** Does a listing match the search text and filters? */
-export function passes(l: Listing, qq: string, f: Filters) {
+/** `where` gives km from the chosen area; without it a distance filter is ignored. */
+export function passes(l: Listing, qq: string, f: Filters, where?: (l: Listing) => number | null) {
   const q = qq.toLowerCase();
   if (q && !(l.brand + ' ' + l.model + ' ' + l.storage + ' ' + l.year + ' ' + (l.color || '')).toLowerCase().includes(q)) return false;
   if (f.brand && l.brand !== f.brand) return false;
@@ -14,11 +15,12 @@ export function passes(l: Listing, qq: string, f: Filters) {
   if (f.tested && !l.tested) return false;
   if (f.photos && !((l.np ?? 0) > 0)) return false;
   if (f.storage && l.storage !== f.storage) return false;
+  if (f.within && where) { const km = where(l); if (km == null || km > +f.within) return false; } // unknown places cannot be confirmed
   return true;
 }
 /** How many filters are set. The sort order is not a filter: it never narrows what is shown. */
 export const filtersActive = (f: Filters) => {
-  return [f.brand, f.min, f.max, f.conds.length, f.batt, f.unlocked, f.tested, f.photos, f.storage].filter(Boolean).length;
+  return [f.brand, f.min, f.max, f.conds.length, f.batt, f.unlocked, f.tested, f.photos, f.storage, f.within].filter(Boolean).length;
 };
 
 /** Sort choices in menu order. The first is the default: newest post first. */
@@ -28,7 +30,7 @@ export const SORTS: [Sort, string][] = [
   ['size-desc', 'Size: largest'], ['size-asc', 'Size: smallest'],
   ['low', 'Price: low to high'], ['high', 'Price: high to low'],
   ['model-asc', 'Model: A to Z'], ['model-desc', 'Model: Z to A'],
-  ['near', 'My area first'],
+  ['near', 'Nearest first'],
 ];
 export const sortLabel = (s: Sort) => SORTS.find((x) => x[0] === s)?.[1] ?? SORTS[0][1];
 
@@ -65,6 +67,7 @@ export function filterLabels(f: Filters): [string, () => void][] {
   if (f.unlocked) out.push(['Unlocked', () => { f.unlocked = false; }]);
   if (f.tested) out.push(['Tested', () => { f.tested = false; }]);
   if (f.photos) out.push(['With photos', () => { f.photos = false; }]);
+  if (f.within) out.push(['Within ' + f.within + ' km', () => { f.within = ''; }]);
   return out;
 }
 export const describeSearch = (q: string, f: Filters) => [q ? '“' + q + '”' : null, ...filterLabels(f).map((x) => x[0]), f.sort !== 'new' ? sortLabel(f.sort) : null].filter(Boolean).join(' · ') || 'Everything';

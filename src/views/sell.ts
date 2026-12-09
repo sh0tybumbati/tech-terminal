@@ -42,7 +42,7 @@ export function openSell(existing?: Listing) {
     battery: el('input', { type: 'number', min: 1, max: 100, placeholder: 'e.g. 91' }),
     color: el('input', { placeholder: 'e.g. Natural Titanium', maxlength: 30 }),
     price: el('input', { type: 'number', min: 500, step: 100, placeholder: 'e.g. 32000' }),
-    city: el('input', { placeholder: 'Where you can meet', maxlength: 40, value: me.city || '' }),
+    city: el('input', { placeholder: 'Where you can meet', maxlength: 40, value: me.city || '', list: 'ph-places', autocomplete: 'off' }),
     contact: el('input', { placeholder: 'Viber / Messenger / phone – shown when a buyer taps “Show contact”', maxlength: 80, value: me.contact || '' }),
     notes: el('textarea', { rows: 3, maxlength: 500, placeholder: "Scratches, repairs, what's included…" }),
     tested: el('input', { type: 'checkbox' }),

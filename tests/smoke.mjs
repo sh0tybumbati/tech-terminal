@@ -88,6 +88,45 @@ try {
   await p.click('.modal .chatrow');
   await p.waitForSelector('.modal .bub.me');
   await p.keyboard.press('Escape');
+
+  // location (fresh browser with a device position in Makati): nearest city is picked on the device, then used for distance
+  const ctx2 = await b.newContext({ viewport: { width: 1280, height: 800 }, geolocation: { latitude: 14.5547, longitude: 121.0244 }, permissions: ['geolocation'] });
+  const q = await ctx2.newPage();
+  q.on('pageerror', (e) => errs.push(e.message));
+  await q.goto(url);
+  await q.waitForSelector('.r:not(.empty)');
+  assert.match(await q.textContent('#fchips .loc'), /Set my area/, 'asks for an area before it can measure distance');
+  await q.click('#fchips .loc');
+  await q.click('.modal >> text=Use my location');
+  await q.waitForFunction(() => /Makati/.test(document.querySelector('#fchips .loc')?.textContent ?? ''), null, { timeout: 8000 });
+  assert.match(await q.textContent('#toast'), /nearest city/, 'explains that only a city is used');
+  // radius filter: only sellers in or near Makati remain
+  const total = +/(\d+) /.exec(await q.textContent('#status'))?.[1] || 38;
+  await q.click('#fBtn');
+  await q.selectOption('.modal select >> nth=2', '25');
+  await q.keyboard.press('Escape');
+  await q.waitForTimeout(800);
+  assert.match(await q.textContent('#fchips'), /Within 25 km/, 'radius chip');
+  const near = +/(\d+) match/.exec(await q.textContent('#p0 .foot'))[1];
+  assert(near > 0 && near < total, 'radius narrows the board (' + near + ' of ' + total + ')');
+  // a listing shows how far it is
+  await q.locator('.r:not(.empty)').first().click();
+  assert.match(await q.textContent('.modal .specs'), /(in your area|≈ \d+ km from Makati)/, 'distance shown on the listing');
+  await q.keyboard.press('Escape');
+  // typing an alias works, and the choice survives a reload
+  await q.click('#fchips .loc');
+  await q.fill('.modal input', 'QC');
+  await q.click('.modal >> text=Save');
+  await q.waitForFunction(() => /Quezon City/.test(document.querySelector('#fchips .loc')?.textContent ?? ''));
+  await q.reload();
+  await q.waitForSelector('.r:not(.empty)');
+  assert.match(await q.textContent('#fchips .loc'), /Quezon City/, 'area remembered in this browser');
+  await q.click('#fchips .loc');
+  await q.fill('.modal input', 'Atlantis');
+  await q.click('.modal >> text=Save');
+  assert.match(await q.textContent('.modal .err'), /don’t know that place/, 'unknown place is refused politely');
+  await ctx2.close();
+
   assert.deepStrictEqual(errs, [], 'no page errors');
   console.log('smoke test passed');
 } catch (e) {

@@ -76,7 +76,7 @@ export function openProfileForm(first: boolean, next?: () => void) {
   let color = old?.color || COLORS[Math.floor(Math.random() * COLORS.length)];
   const f = {
     name: el('input', { maxlength: 30, placeholder: 'Shown on your listings', value: old ? old.name : '', autocomplete: 'nickname' }),
-    city: el('input', { maxlength: 40, placeholder: 'e.g. Quezon City', value: old ? old.city || '' : '' }),
+    city: el('input', { maxlength: 40, placeholder: 'e.g. Quezon City', value: old ? old.city || '' : '', list: 'ph-places', autocomplete: 'off' }),
     contact: el('input', { maxlength: 80, placeholder: 'Viber / Messenger / phone', value: old ? old.contact || '' : '' }),
     bio: el('textarea', { rows: 3, maxlength: 200, placeholder: 'A line about you – what you sell, where you meet…' }),
   };

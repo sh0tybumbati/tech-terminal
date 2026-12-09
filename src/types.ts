@@ -57,6 +57,8 @@ export interface Filters {
   min: string; max: string; conds: string[]; batt: string;
   unlocked: boolean; tested: boolean; photos: boolean;
   storage: string; brand: string; sort: Sort;
+  /** Area distances are measured from (a place name; '' = use the profile city) and the radius in km ('' = any). */
+  near: string; within: string;
 }
 export interface SavedSearch { id: string; name: string; q: string; f: Filters; ts: number }
 
