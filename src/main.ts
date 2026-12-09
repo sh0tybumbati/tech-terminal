@@ -12,6 +12,7 @@ import { setDemoRole } from './backend/local';
 import { openInbox } from './views/chat';
 import { mountIcons } from './icons';
 import { openFilters } from './views/filters';
+import { fromQuery } from './urlstate';
 import { openAdmin } from './views/admin';
 import { openSell } from './views/sell';
 
@@ -69,6 +70,13 @@ setInterval(() => { if (state.loaded && !isModalOpen()) renderBoard(); }, 60000)
 $<HTMLInputElement>('q').addEventListener('input', (e) => { gate.q = (e.target as HTMLInputElement).value.trim(); gate.sp = 0; renderBoard(); });
 $('board').addEventListener('mouseenter', () => { gate.paused = true; });
 $('board').addEventListener('mouseleave', () => { gate.paused = false; });
+
+// a shared link can carry a search: ?q=iphone&brand=Apple&max=40000
+{
+  const s = fromQuery(location.search);
+  gate.q = s.q; gate.f = s.f;
+  $<HTMLInputElement>('q').value = s.q;
+}
 
 // go: draw the empty board right away ("Loading…" tiles), then fill it once the backend is up
 renderAll();

@@ -346,3 +346,21 @@ header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--
 #offline{position:sticky;top:0;z-index:40;background:#7a2a1a;color:#fff;text-align:center;padding:8px 14px;font-size:13.5px;font-weight:500}
 #offline[hidden]{display:none}
 .modal .hint{text-shadow:none;color:var(--mut)}
+
+.hint.warn{color:#b3341f;font-weight:500}.hint.good{color:#1e7a43}
+/* phones: board rows get a finger-sized tap area (about 40px) without changing how the tiles look */
+@media(max-width:900px){.r:not(.empty){padding:7px 0;margin-bottom:0}}
+
+/* shelf labels */
+.labels{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:10px 0 14px}
+.label{display:flex;gap:12px;justify-content:space-between;border:1.5px dashed #8a93ab;border-radius:10px;padding:12px 14px;background:#fff;color:#111;break-inside:avoid}
+.label .lbrand{font:700 11px Inter,sans-serif;letter-spacing:.12em;color:#444}.label .lbrand span{font-weight:500;color:#666}
+.label .lmodel{font:800 21px/1.1 Inter,sans-serif;margin:3px 0 2px}.label .lstore{font:600 14px Inter,sans-serif;color:#333}
+.label .lfacts{margin:8px 0 0;padding:0;list-style:none;font:12px/1.5 Inter,sans-serif;color:#333}.label .lfacts li:before{content:"✓ ";color:#1e7a43;font-weight:700}
+.label .lside{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;text-align:center;flex:none}
+.label .lprice{font:800 22px/1 Inter,sans-serif;white-space:nowrap}.label .lqr svg{width:84px;height:84px;display:block}.label .lside small{font:10px Inter,sans-serif;color:#555;max-width:90px}
+@media print{
+  body.printing-labels .labels{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin:0}
+  body.printing-labels .label{border:1px dashed #555;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.printing-labels .acts,body.printing-labels .modal>h2,body.printing-labels .modal>.sub{display:none!important}
+}

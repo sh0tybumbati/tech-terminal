@@ -8,6 +8,7 @@ import { closeModal, confirmBtn, isModalOpen, show } from '../modal';
 import { openDetail } from './detail';
 import { openSell } from './sell';
 import { openSale } from './sale';
+import { openLabels } from './label';
 import { openPass, passDate } from './pass';
 import { icon } from '../icons';
 
@@ -114,6 +115,7 @@ function stockTab() {
     bar.textContent = '';
     if (n) bar.append(el('b', {}, `${n} selected`),
       bulk('Put on hold', (l) => backend.save({ ...l, status: 'reserved' }), 'put on hold'),
+      el('button', { class: 'btn sec sm', onclick: () => openLabels([...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x)) }, 'Print labels'),
       bulk('Release hold', (l) => backend.save({ ...l, status: 'active' }), 'back on sale'),
       bulk('Mark sold (no pass)', (l) => backend.save({ ...l, status: 'sold', soldAt: Date.now() }), 'marked sold'),
       confirmBtn('Remove', 'danger', async () => { const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x); for (const l of ls) await backend.remove(l); selected.clear(); toast(`${ls.length} removed.`); openAdmin(true); }),

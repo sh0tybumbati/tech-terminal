@@ -1,4 +1,5 @@
 // The split-flap departure board: tiles, the two platforms, the brand gate, filters-as-chips and the cycle timer.
+import { toQuery } from './urlstate';
 import { BRANDS } from './catalog';
 import { state, gate, F0, active, live, CYCLE_MS } from './state';
 import type { Filters, Listing } from './types';
@@ -231,6 +232,14 @@ export function renderBoard() {
     P.foot.textContent = pn.loading ? '' : (pn.search ? pn.total + ' match' + (pn.total === 1 ? '' : 'es') : pn.total + ' listed') + (pn.pages > 1 ? ' · page ' + pn.pg + ' of ' + pn.pages : '') + (pn.pinned ? ' · held' : '');
   });
   renderGate();
+  if (state.loaded) syncUrl();
+}
+
+/** Keep the address bar in step with the search (without adding history entries or dropping the #phone= part). */
+function syncUrl() {
+  const q = toQuery(gate.q, gate.f);
+  if (q === location.search) return;
+  history.replaceState(history.state, '', location.pathname + q + location.hash);
 }
 
 // ---------- search / filter chips ----------

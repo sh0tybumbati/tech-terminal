@@ -3,6 +3,7 @@ import type { Listing } from '../types';
 import { state, gate, photoCache } from '../state';
 import { el, num, toast } from '../util';
 import { backend } from '../backend';
+import { checkImei, imeiDigits } from '../imei';
 import { closeModal, show } from '../modal';
 
 /** Downscale a photo to ~640px JPEG (≤ ~90 KB where possible) so it stays small. */
@@ -115,6 +116,20 @@ export function openSell(existing?: Listing, template?: Listing) {
     if (existing && (existing.np ?? 0) > 0) backend.getPhotos(existing.id).then((a) => { if (!imgsChanged) { imgs = a.slice(); paintThumbs(); } }).catch(() => {});
     updatePrev();
   }
+  // IMEI check: the check digit, and whether another phone already carries the same number
+  const imeiNote = el('div', { class: 'hint' });
+  let imeis: Record<string, string> = {}; // digits -> listing id
+  backend.privateAll().then((all) => { imeis = {}; for (const [id, p] of Object.entries(all)) if (p.imei) imeis[imeiDigits(p.imei)] = id; showImei(); }).catch(() => {});
+  const showImei = () => {
+    const c = checkImei(f.imei.value);
+    const dup = c.kind === 'ok' || c.kind === 'serial' ? imeis[imeiDigits(f.imei.value)] : undefined;
+    const other = dup && dup !== existing?.id ? state.listings.find((x) => x.id === dup) : undefined;
+    imeiNote.className = 'hint' + (other || c.kind === 'bad' ? ' warn' : c.kind === 'ok' ? ' good' : '');
+    imeiNote.textContent = other ? `Already on the ${other.brand} ${other.model} ${other.storage}${other.status === 'sold' ? ' (sold)' : ''}. Check you have the right one.`
+      : c.kind === 'ok' ? 'Valid IMEI.' : c.kind === 'bad' ? 'The check digit does not match, so a digit is probably mistyped. Dial *#06# on the phone to compare.'
+      : c.kind === 'short' ? `${c.have} of 15 digits` : c.kind === 'serial' ? 'Looks like a serial number, not checked.' : '';
+  };
+  f.imei.addEventListener('input', showImei);
   const submit = el('button', {
     class: 'btn',
     onclick: async () => {
@@ -151,6 +166,6 @@ export function openSell(existing?: Listing, template?: Listing) {
     field('Notes', f.notes),
     field('Warranty (shown to customers)', el('div', {}, f.warranty, el('datalist', { id: 'warranty-opts' }, ['No warranty', '7-day store warranty', '30-day store warranty', '3-month store warranty'].map((v) => el('option', { value: v }))))),
     el('div', { class: 'privbox' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Team only – customers never see this'),
-      el('div', { class: 'grid2' }, field('IMEI / serial', f.imei), field('Cost price (PHP)', f.cost)), field('Internal note', f.pnote)),
+      el('div', { class: 'grid2' }, field('IMEI / serial', el('div', {}, f.imei, imeiNote)), field('Cost price (PHP)', f.cost)), field('Internal note', f.pnote)),
     err, el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: closeModal }, 'Cancel'), submit)]);
 }

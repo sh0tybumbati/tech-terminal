@@ -8,6 +8,7 @@ import { openLightbox } from '../lightbox';
 import { guardProfile, storeAvatar, toggleFav } from '../chrome';
 import { messageStore } from './chat';
 import { openSell } from './sell';
+import { openLabels } from './label';
 import { openSale } from './sale';
 import { icon } from '../icons';
 
@@ -45,6 +46,10 @@ export function openDetail(id: string, silent?: boolean) {
     const url = location.origin + location.pathname + '#phone=' + id;
     try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch { toast(url); }
   } }, icon('link', 16), 'Copy link');
+  const canShare = typeof navigator.share === 'function';
+  const shareBtn = canShare ? el('button', { class: 'btn ghost sm', onclick: async () => {
+    try { await navigator.share({ title: `${l.brand} ${l.model} ${l.storage}`, text: `${l.brand} ${l.model} ${l.storage} · ${money(l.price)} at Tech Terminal`, url: location.origin + location.pathname + '#phone=' + id }); } catch { /* closed the sheet */ }
+  } }, icon('send', 16), 'Share') : null;
   const specs: [string, string | number][] = [['Year', l.year], ['Storage', l.storage], ['Condition', CONDS[l.condition] || l.condition], ['Battery', l.battery ? l.battery + '%' : 'Not given'], ['Colour', l.color || '—'], ['Added', ago(l.createdAt)]];
   const dropped = !!l.prevPrice && l.prevPrice > l.price;
   show([
@@ -61,7 +66,7 @@ export function openDetail(id: string, silent?: boolean) {
         el('div', { class: 'seller', style: 'cursor:default' }, storeAvatar(40), el('div', {}, el('b', {}, 'Tech Terminal'), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, 'Sold by the store'))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
           msgBtn,
-          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save'), copyLink),
+          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save'), shareBtn, copyLink),
         state.isAdmin ? adminTools(l.id) : buyerTips(),
       )),
   ], { wide: true, live: () => openDetail(id, true) });
@@ -92,6 +97,7 @@ function adminTools(id: string) {
     el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
       el('button', { class: 'btn sec sm', onclick: () => openSell(l) }, 'Edit'),
       el('button', { class: 'btn sec sm', onclick: () => openSell(undefined, l) }, 'Add similar'),
+      el('button', { class: 'btn sec sm', onclick: () => openLabels([l]) }, 'Print label'),
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on the board'); closeModal(); } }, 'Back on sale')
         : el('button', { class: 'btn sec sm', onclick: () => openSale(l) }, 'Mark sold'),

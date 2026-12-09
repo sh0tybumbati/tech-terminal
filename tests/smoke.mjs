@@ -79,6 +79,15 @@ try {
 
   // one held brand fills BOTH platforms (10 + 10 on desktop), then both page on together
   const model = (i) => p.locator(`#p${i} .r:not(.empty)`).count();
+  // the search lives in the address bar, and a shared link restores it
+  await p.fill('#q', 'iphone 15'); await p.waitForTimeout(200);
+  assert.match(p.url(), /[?&]q=iphone\+15/, 'the search shows in the address bar');
+  const shared = p.url();
+  const p2 = await b.newPage(); await p2.goto(shared); await p2.waitForSelector('.r:not(.empty)');
+  assert.equal(await p2.inputValue('#q'), 'iphone 15', 'a shared link restores the search');
+  await p2.close();
+  await p.fill('#q', ''); await p.waitForTimeout(200);
+  assert.doesNotMatch(p.url(), /[?&]q=/, 'clearing the search clears the address');
   await p.click('#gate >> text=/^Apple/');
   await p.waitForTimeout(2500);
   const listed = +/(\d+) listed/.exec(await p.textContent('#p0 .foot'))[1];
@@ -150,6 +159,16 @@ try {
   await p.click('.modal .bulkbar button:text-is("Release hold")');
   await p.waitForTimeout(400);
   assert.equal(await p.locator('.modal .prow:has-text("reserved")').count(), 0);
+  // shelf labels for the selection: price, QR code, nothing private
+  await p.locator('.modal .prow input.sel').nth(0).check(); await p.locator('.modal .prow input.sel').nth(1).check();
+  await p.click('.modal .bulkbar button:text-is("Print labels")');
+  await p.waitForSelector('.modal .label');
+  assert.equal(await p.locator('.modal .label').count(), 2, 'one label per selected phone');
+  assert((await p.locator('.modal .label .lqr svg').count()) === 2, 'each label has a QR code');
+  assert.match(await p.textContent('.modal .label .lprice'), /₱|PHP|\d,\d{3}/, 'the price is on the label');
+  assert.doesNotMatch(await p.textContent('.modal .labels'), /IMEI|cost/i, 'nothing private on a label');
+  await p.keyboard.press('Escape');
+  await p.click('#adminBtn'); await p.waitForTimeout(500);
   await p.check('.modal input[aria-label="Select all shown phones"]');
   assert.match(await p.textContent('.modal .bulkbar'), /\d+ selected/);
   await p.click('.modal .bulkbar button:text-is("Clear")');
@@ -186,6 +205,10 @@ try {
   // private extras, reserve and release
   await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Edit")').click();
   await p.fill('.modal input[placeholder="e.g. 7-day store warranty"]', '7-day store warranty');
+  await p.fill('.modal input[placeholder="IMEI or serial number"]', '356938035643809');
+  assert.match(await p.textContent('.modal .privbox'), /Valid IMEI/, 'a correct IMEI is confirmed');
+  await p.fill('.modal input[placeholder="IMEI or serial number"]', '356938035643808');
+  assert.match(await p.textContent('.modal .privbox'), /check digit/, 'a mistyped IMEI is flagged');
   await p.fill('.modal input[placeholder="IMEI or serial number"]', '356938035643809');
   await p.fill('.modal input[placeholder="What the store paid"]', '30000');
   await p.click('.modal >> text=Save changes');
