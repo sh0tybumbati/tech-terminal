@@ -303,6 +303,10 @@ export const supabaseBackend: Backend = {
     const rows = must(await db().rpc('admin_team')) as { user_id: string; email: string; name: string | null }[];
     return rows.map((r) => ({ id: r.user_id, email: r.email, name: r.name ?? undefined }));
   },
+  async activity() {
+    const rows = must(await db().from('admin_log').select('id,at,admin_name,action,subject,detail').order('at', { ascending: false }).limit(150)) as { id: number; at: string; admin_name: string; action: string; subject: string | null; detail: string | null }[];
+    return rows.map((r) => ({ id: String(r.id), at: new Date(r.at).getTime(), who: r.admin_name, action: r.action, subject: r.subject ?? undefined, detail: r.detail ?? undefined }));
+  },
   async setAdmin(email, on) {
     must(await db().rpc('admin_set', { target_email: email.trim(), make_admin: on }));
     const a = must(await db().from('admins').select('user_id')) as { user_id: string }[];

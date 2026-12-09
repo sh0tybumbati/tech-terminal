@@ -1,14 +1,14 @@
 // Store admin: one shared stock list and the team. Customer conversations live in the Messages list.
-import type { Listing, TeamMember } from '../types';
+import type { ActivityEntry, Listing, TeamMember } from '../types';
 import { state } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
-import { closeModal, confirmBtn, show } from '../modal';
+import { closeModal, confirmBtn, isModalOpen, show } from '../modal';
 import { openDetail } from './detail';
 import { openSell } from './sell';
 import { icon } from '../icons';
 
-type Tab = 'stock' | 'team';
+type Tab = 'stock' | 'team' | 'activity';
 let tab: Tab = 'stock';
 let stockView: 'all' | 'sale' | 'sold' = 'all';
 let stockQ = '';
@@ -16,6 +16,7 @@ type StockSort = 'new' | 'old' | 'high' | 'low' | 'name';
 let stockSort: StockSort = 'new';
 const SORTS: [StockSort, string][] = [['new', 'Newest first'], ['old', 'Oldest first'], ['high', 'Price: high to low'], ['low', 'Price: low to high'], ['name', 'Brand and model']];
 let team: TeamMember[] | null = null;
+let activity: ActivityEntry[] | null = null;
 
 export function openAdmin(silent?: boolean) {
   if (!state.isAdmin) { closeModal(); return; }
@@ -23,12 +24,12 @@ export function openAdmin(silent?: boolean) {
   const ae = document.activeElement as HTMLInputElement | null;
   const refocus = silent && ae?.id === 'stockQ' ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
   const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
-  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'team') void loadTeam(); openAdmin(true); } }, label);
+  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } openAdmin(true); } }, label);
   show([
     el('h2', {}, 'Manage store'),
     el('p', { class: 'sub' }, 'Everyone on the team manages the same stock. Customers only ever see “Tech Terminal”.'),
-    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('team', 'Team')),
-    tab === 'stock' ? stockTab() : teamTab(),
+    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
+    tab === 'stock' ? stockTab() : tab === 'team' ? teamTab() : activityTab(),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { fit: true, live: () => openAdmin(true), silent });
   const body = document.querySelector<HTMLElement>('#modal .scrollbody');
@@ -79,9 +80,34 @@ function stockTab() {
       confirmBtn('Remove all samples', 'ghost', async () => { for (const l of samples) await backend.remove(l); toast('Sample phones removed.'); openAdmin(true); })) : null));
 }
 
+// A late answer must not reopen a dialog the person already closed, nor start the same load twice.
+const stillHere = (t: Tab) => tab === t && isModalOpen() && !!document.querySelector('#modal .tabs');
+let loadingActivity = false;
+async function loadActivity() {
+  if (loadingActivity) return;
+  loadingActivity = true;
+  try { activity = await backend.activity(); } catch (e) { toast((e as Error).message); activity = []; }
+  loadingActivity = false;
+  if (stillHere('activity')) openAdmin(true);
+}
+
+function activityTab() {
+  if (!activity) { void loadActivity(); return el('div', { class: 'fitbox' }, el('div', { class: 'empty-s' }, 'Loading the activity…')); }
+  const rows = activity;
+  return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
+    el('div', { class: 'sec-h' }, 'Recent changes by the team'),
+    rows.length ? rows.map((a) => el('div', { class: 'prow', style: 'cursor:default' },
+      el('div', { class: 'm' }, el('b', {}, a.who + ' ' + a.action + (a.subject ? ' · ' + a.subject : '')), a.detail ? el('small', {}, a.detail) : null),
+      el('small', { style: 'color:var(--mut);white-space:nowrap' }, ago(a.at)))) : el('div', { class: 'empty-s' }, 'Nothing yet. Changes to the stock and the team show up here.')));
+}
+
+let loadingTeam = false;
 async function loadTeam() {
+  if (loadingTeam) return;
+  loadingTeam = true;
   try { team = await backend.team(); } catch (e) { toast((e as Error).message); team = []; }
-  openAdmin(true);
+  loadingTeam = false;
+  if (stillHere('team')) openAdmin(true);
 }
 
 function teamTab() {

@@ -103,6 +103,13 @@ try {
   assert.equal(edited.prev_price, price, 'price drop recorded');
   step('the second admin edited the first admin\'s phone');
   await p2.keyboard.press('Escape');
+  // the first admin can see who did that in the activity log
+  await p1.click('#adminBtn');
+  await p1.click('.modal .tab:text-is("Activity")');
+  await p1.waitForSelector(`.modal >> text=${A2.name} changed the price`, { timeout: 10000 });
+  assert.match(await p1.textContent('.modal'), new RegExp(A1.name + ' added'), 'the add is logged too');
+  await p1.keyboard.press('Escape');
+  step('activity log shows who added and who changed the price');
 
   // ---- the customer finds it and messages the store (creating a profile first) ----
   await find(pc, model);

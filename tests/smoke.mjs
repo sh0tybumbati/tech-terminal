@@ -121,6 +121,9 @@ try {
   await p.selectOption('.modal select[aria-label="Sort"]', 'new');
   await p.click('.modal .tab:text-is("Team")');
   assert.match(await p.textContent('.modal'), /Who can manage the store/);
+  await p.click('.modal .tab:text-is("Activity")');
+  await p.waitForSelector('.modal >> text=/added · .*45,678|added · /');
+  assert.match(await p.textContent('.modal'), /Recent changes by the team/);
   await p.click('.modal .tab:text-is("Stock")');
   // private extras, reserve and release
   await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Edit")').click();

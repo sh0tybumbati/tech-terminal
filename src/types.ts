@@ -51,6 +51,7 @@ export interface Filters {
 }
 export interface SavedSearch { id: string; name: string; q: string; f: Filters; ts: number }
 
+export interface ActivityEntry { id: string; at: number; who: string; action: string; subject?: string; detail?: string }
 export interface PrivateInfo { imei?: string; cost?: number; note?: string }
 
 /** Everything the UI needs from a data layer. The demo implements it on localStorage. */
@@ -80,5 +81,7 @@ export interface Backend {
   deleteThread(threadId: string): Promise<void>;
   // team (admins only)
   team(): Promise<TeamMember[]>;
+  /** Who changed what (admins only), newest first. */
+  activity(): Promise<ActivityEntry[]>;
   setAdmin(email: string, on: boolean): Promise<void>;
 }

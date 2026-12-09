@@ -1,6 +1,6 @@
 // Demo data layer: everything lives in this browser's localStorage. There is no second person to talk to, so the
 // demo lets you flip between seeing the store as a customer and as an admin (header button) and answers yourself.
-import type { Backend, Message, PrivateInfo, Thread } from '../types';
+import type { ActivityEntry, Backend, Message, PrivateInfo, Thread } from '../types';
 import { state, hooks, viewer } from '../state';
 import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
@@ -23,14 +23,28 @@ export function setDemoRole(admin: boolean) {
   hooks.updateAdmin(); hooks.updateMe(); hooks.updateMsgBadge(); hooks.renderAll(); refreshModal();
 }
 
+/** The demo keeps the same kind of activity log the database keeps for the live store. */
+function logActivity(action: string, subject: string, detail?: string) {
+  const log = lsGet<ActivityEntry[]>('pg-activity', []);
+  log.unshift({ id: newId('a'), at: Date.now(), who: state.profiles[state.myId]?.name || 'You (demo admin)', action, subject, detail });
+  lsSet('pg-activity', log.slice(0, 100));
+}
+
 export const localBackend: Backend = {
   async save(l) {
+    const old = state.listings.find((x) => x.id === l.id), subj = l.brand + ' ' + l.model;
+    if (!old) logActivity('added', subj, 'PHP ' + l.price);
+    else if (old.status !== l.status) logActivity(l.status === 'sold' ? 'marked sold' : l.status === 'reserved' ? 'put on hold' : 'put back on sale', subj);
+    else if (old.price !== l.price) logActivity('changed the price', subj, `PHP ${old.price} to ${l.price}`);
+    else if (old.createdAt !== l.createdAt) logActivity('moved to the top', subj);
+    else logActivity('edited', subj);
     state.listings = state.listings.filter((x) => x.id !== l.id).concat(l);
     persistListings();
     hooks.renderAll();
     refreshModal();
   },
   async remove(l) {
+    logActivity('removed', l.brand + ' ' + l.model, 'PHP ' + l.price);
     state.listings = state.listings.filter((x) => x.id !== l.id);
     persistListings();
     hooks.renderAll();
@@ -84,6 +98,7 @@ export const localBackend: Backend = {
     delete state.messages[threadId];
     chatChanged();
   },
+  async activity() { return lsGet<ActivityEntry[]>('pg-activity', []); },
   async team() { return [{ id: DEMO_ADMIN, email: 'you (demo admin)', name: state.profiles[state.myId]?.name }]; },
   async setAdmin() { throw new Error('The offline demo has a single admin: you.'); },
   async deleteMine() {

@@ -24,6 +24,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm audit --audit-level=high   # fail the build on a known high-severity dependency
       - run: npm test
       - run: npm run build        # typechecks (tsc) then bundles (vite)
       - run: npx playwright install --with-deps chromium

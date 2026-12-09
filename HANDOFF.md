@@ -41,7 +41,7 @@ tests/logic.test.ts, mapping.test.ts, legal.test.ts   vitest unit tests
 tests/smoke.mjs              Playwright test of the demo build (customer + admin flows)
 tests/smoke-live.mjs         Playwright test of the live build as an anonymous visitor (read-only)
 tests/live-store.mjs         end-to-end against the live project: 2 admins + customers (secret key; not in CI)
-tests/rls.sql                95 RLS checks as fake users on the live project (rolled back)
+tests/rls.sql                103 RLS checks as fake users on the live project (rolled back)
 .github/workflows/deploy.yml lint + tests + build + browser tests, then deploy to Pages on main
 legacy/index.template.html   the old single-file page
 backend/HANDOFF.md           backend notes (call-mapping table etc.; written for the peer-to-peer version)
@@ -73,6 +73,8 @@ Project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, region ap-southeast-1
   id (internal record) but display as "Tech Terminal". One admin reading a customer's message marks it read for all.
   Spam limits: 20 messages a minute, 30 new conversations a day. Admins can delete a conversation.
 - `listings.warranty` (public text) and status `active | reserved | sold` (reserved = on hold, still on the board, dimmed). `listing_private` (IMEI, cost, internal note) is admin-only; shown in the phone's Manage panel with the margin.
+- `admin_log`: who added/edited/sold/held/removed a phone or changed the team (database triggers; admins read it in Manage store → Activity; nobody can write or edit it directly). Service-role maintenance (seed, tests) is not logged.
+- The photo bucket takes only JPEG/PNG/WebP up to 2 MB. `index.html` carries a Content-Security-Policy (connect-src must allow `data:` because photos are fetched from data URLs before upload). CI runs `npm audit --audit-level=high`.
 - `favorites`, `saved_searches`: private. "Delete my profile & data" deletes the profile and everything cascades.
 - Storage `listing-photos`: public to view; any admin may upload/replace/delete. Paths are `<listing id>/<uuid>.jpg`.
 - Realtime: listings, listing_photos, threads, messages. Profiles are not live (an admin's view loads a new customer's

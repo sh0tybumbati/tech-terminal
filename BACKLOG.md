@@ -12,10 +12,10 @@
 - [x] Keep-alive for the free Supabase project
 
 ## Security
-- [ ] S1 Photo bucket limits: max file size and image-only MIME types at the storage level
-- [ ] S2 Content-Security-Policy meta tag (Pages cannot set headers) + `npm audit` in CI
-- [ ] S3 Guard: an admin cannot remove the last admin; admin activity log (who changed what, admins only)
-- [ ] S4 Rate-limit admin_set and listing writes sanity (reasonable caps)
+- [x] S1 Photo bucket limits: 2 MB, JPEG/PNG/WebP only, enforced by Storage
+- [x] S2 Content-Security-Policy meta tag (Pages cannot set headers) + `npm audit` in CI
+- [x] S3 Never zero admins (serialised); admin activity log (Manage store → Activity), written by database triggers, unforgeable
+- [x] S4 Reviewed: admins are trusted staff and customer chat already has spam limits, so no extra caps; revisit if staff grows
 
 ## Shopping experience
 - [ ] P1 Deep links: `#phone=<id>` opens a phone; "Copy link" button in the detail (admins can paste links into chats)

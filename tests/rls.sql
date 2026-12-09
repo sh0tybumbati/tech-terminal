@@ -256,6 +256,21 @@ begin
   n := pg_temp.w(a, format($q$update public.listings set status = 'banana' where id = %L$q$, lst));
   perform pg_temp.rec('an unknown status is refused', n = -1, 'rows ' || n);
 
+  -- ============ 6c. activity log and the photo bucket ============
+  perform pg_temp.rec('the stock changes above were logged with the admin''s name',
+    (select count(*) from public.admin_log where admin_id = a and subject like '%' and action in ('put on hold', 'put back on sale')) >= 2);
+  perform pg_temp.rec('an admin can read the log', pg_temp.c(a2, 'select count(*) from public.admin_log where admin_id is not null') >= 2);
+  perform pg_temp.rec('a customer cannot read the log', pg_temp.c(c, 'select count(*) from public.admin_log') = 0);
+  perform pg_temp.rec('a visitor cannot read the log', coalesce(pg_temp.c(null, 'select count(*) from public.admin_log'), -1) <= 0);
+  n := pg_temp.w(a, $q$insert into public.admin_log (admin_name, action) values ('forged', 'x')$q$);
+  perform pg_temp.rec('not even an admin can write the log directly', n = -1, 'rows ' || n);
+  n := pg_temp.w(a, $q$update public.admin_log set action = 'edited' where true$q$);
+  perform pg_temp.rec('...or rewrite it', n = -1, 'rows ' || n);
+  perform pg_temp.rec('the photo bucket only takes small images',
+    exists (select 1 from storage.buckets where id = 'listing-photos' and file_size_limit <= 2097152 and allowed_mime_types @> array['image/jpeg'] and not allowed_mime_types @> array['text/html']));
+  n := pg_temp.c(a, format($q$select count(*) from (select public.admin_set(%L, false)) x$q$, 'a@rls.test'));
+  perform pg_temp.rec('an admin cannot remove themselves', n = -1, coalesce(current_setting('t.err', true), ''));
+
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',
     not exists (select 1 from information_schema.tables where table_schema = 'public' and table_name in ('reports', 'reviews', 'blocks', 'suspensions', 'mod_actions', 'listing_contacts', 'moderators')));
