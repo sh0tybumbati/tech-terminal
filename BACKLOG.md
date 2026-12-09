@@ -1,4 +1,37 @@
-# Backlog (worked through in order; tick when deployed)
+# Backlog
+
+List 1 is finished (everything below the v2 list, ticked). **List v2 is the next set of work, in suggested order.**
+
+## List v2 (proposed 2026-12-09)
+
+### Safety of the business data (do first)
+- [ ] V1 Nightly backup: a scheduled GitHub Action exports listings, slips, profiles and chats to a private artifact (the free Supabase plan has no backups). Needs the secret key added as a GitHub Actions secret (owner).
+- [ ] V2 "Recently removed": removing a phone or a conversation is a soft delete kept 30 days, with Restore in Manage store (protects against a mis-tap; bulk Remove makes this more likely).
+- [ ] V3 Admin two-factor sign-in (Supabase TOTP) and RLS that requires it for admin writes; plus Dependabot for dependency updates.
+- [ ] V4 Roles: owner vs staff. Staff cannot remove phones, change the team, see cost price/margin or export the CSV.
+
+### Shop-floor tools for admins
+- [ ] V5 IMEI checks: validate the Luhn check digit, warn on a duplicate IMEI, scan the IMEI barcode on the box with the phone camera (BarcodeDetector).
+- [ ] V6 Price/shelf label printing: a printable tag per phone (model, storage, price, battery, QR to its link, IMEI), 1 or many (works with bulk select).
+- [ ] V7 Verify a pass: scan or type a pass number in Manage store to see validity, phone and buyer; the pass gets a QR that opens the verify view. Warranty claims: log a claim/repair note against a pass.
+- [ ] V8 Photos: take from the camera, reorder, crop, and store as WebP at a higher quality (they are small, low-quality JPEGs today).
+- [ ] V9 Shared quick replies for the whole team (database, not per device); a sound/desktop notification when a customer message arrives while the page is open.
+- [ ] V10 Sales report: sales and margin per week/month with a chart, from passes and cost prices.
+
+### Customers and shopping
+- [ ] V11 Share a phone to Viber / Messenger / the phone's share sheet (the common channels in the Philippines).
+- [ ] V12 Holds that expire: "Reserved for 24 hours" with a countdown the customer can see, released automatically.
+- [ ] V13 Saved searches and price drops by email (Edge Function on a schedule; needs the SMTP/Resend key).
+- [ ] V14 Visit booking: "Pick a time to come by" request that lands in chat (needs the store's hours and address).
+- [ ] V15 Store info page: address, hours, map, payment options (GCash/Maya), how we test, warranty terms (needs the owner's content).
+- [ ] V16 Taglish/Filipino toggle for the interface text.
+- [ ] V17 Compare two phones side by side; searches in the address bar (`?q=iphone&brand=Apple`) so a search can be shared.
+- [ ] V18 Bigger touch targets for board rows on phones (rows are about 28px tall; guideline is 44px).
+
+### Needs the owner's input or accounts
+- Resend key (pass emails, V13), store details (V14, V15), secret key as a repo secret (V1), clearing the sample stock.
+
+---
 
 ## Needs the owner (cannot be done by Claude)
 - [ ] Clear the 42 sample phones (Manage store → Stock → Remove all samples) once real stock is in
