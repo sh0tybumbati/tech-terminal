@@ -17,21 +17,31 @@ try {
   assert(!(await p.evaluate(() => document.getElementById('back').classList.contains('show'))), 'no popup on load');
   assert.match(await p.textContent('#status'), /Static demo/);
   assert((await p.locator('.r:not(.empty)').count()) >= 6, 'board shows rows');
-  // sign up is required before posting, and needs the terms box
-  await p.click('#sellBtn');
-  await p.fill('input[placeholder="Shown on your listings"]', 'Test');
-  await p.fill('input[placeholder="e.g. Quezon City"]', 'Makati');
-  await p.fill('input[placeholder="Viber / Messenger / phone"]', 'viber 0917 000');
+  // customers cannot post: the stock is managed by admins, so none of the admin controls show
+  assert.equal(await p.isVisible('#sellBtn'), false, 'no "Add a phone" for customers');
+  assert.equal(await p.isVisible('#adminBtn'), false, 'no "Manage store" for customers');
+  assert.match(await p.textContent('#roleBtn'), /customer/i, 'the demo says which view you are in');
+  // a phone opens: no seller, no contact detail, no report button
+  await p.locator('.r:not(.empty)').first().click();
+  assert.match(await p.textContent('.modal'), /Sold by the store/);
+  assert.equal(await p.locator('.modal >> text=Show contact').count(), 0, 'no contact detail');
+  assert.equal(await p.locator('.modal button:text-is("Report")').count(), 0, 'nothing to report: the store posts the stock');
+  assert.equal(await p.locator('.modal >> text=Manage this phone').count(), 0, 'no admin tools for customers');
+  // messaging the store needs a profile and the terms box
+  await p.click('.modal >> text=Message the store');
+  await p.fill('input[placeholder="What should the store call you?"]', 'Test');
+  await p.fill('input[placeholder="Phone / Viber / Messenger (optional)"]', 'viber 0917 000');
   await p.click('text=Create profile');
   assert.match(await p.textContent('.err'), /accept the Terms/);
   await p.check('.modal input[type=checkbox]');
   await p.click('text=Create profile');
-  await p.waitForTimeout(900); // post form opens after sign-up
-  await p.selectOption('.modal select >> nth=0', 'Apple');
-  await p.fill('input[placeholder="e.g. 32000"]', '45000');
-  await p.click('text=Post to the board');
-  await p.waitForTimeout(1500);
-  // search finds it, filters and saved searches work
+  await p.waitForSelector('.modal .composer', { timeout: 5000 }); // the conversation opens straight after sign-up
+  await p.fill('.modal textarea', 'Is this still available?');
+  await p.click('.modal button:text-is("Send")');
+  await p.waitForSelector('.modal .bub.me >> text=Is this still available?');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.textContent('#msgN'), '0', 'own messages are not unread');
+  // search finds a phone, and saved searches work
   await p.fill('#q', 'iphone 17 pro max');
   await p.waitForTimeout(800);
   assert((await p.locator('.r:not(.empty)').count()) >= 1, 'search shows rows');
@@ -39,12 +49,8 @@ try {
   await p.click('#favBtn');
   assert((await p.textContent('.modal')).includes('iphone 17 pro max'), 'saved search listed');
   await p.keyboard.press('Escape');
-  // a listing opens, and the profile survives a reload (localStorage)
   await p.fill('#q', '');
   await p.waitForTimeout(600);
-  await p.locator('.r:not(.empty)').first().click();
-  assert.match(await p.textContent('.modal h2'), /iPhone|Galaxy|Pixel|Xiaomi|Redmi|POCO|Find|Reno|vivo|X200|V\d|realme|GT|Nothing/i);
-  await p.keyboard.press('Escape');
   await p.reload();
   await p.waitForTimeout(1200);
   assert.match(await p.textContent('#me'), /Test/, 'profile persisted');
@@ -73,59 +79,51 @@ try {
   assert.equal(await p.inputValue('#sortSel'), 'low', 'sort survives releasing a brand');
   await p.selectOption('#sortSel', 'new');
 
-  // chat (demo): message a seller, see it in the thread and the inbox
+  // admin view: the same conversation from the store's side, a reply, and managing stock
   await p.fill('#q', '');
   await p.waitForTimeout(500);
-  await p.locator('.r:not(.empty)').first().click();
-  await p.click('.modal >> text=Message seller');
-  await p.fill('.modal textarea', 'Is this still available?');
-  await p.click('.modal button:text-is("Send")');
-  await p.waitForSelector('.modal .bub.me >> text=Is this still available?');
-  await p.keyboard.press('Escape');
-  assert.equal(await p.textContent('#msgN'), '0', 'own messages are not unread');
+  await p.click('#roleBtn');
+  assert.equal(await p.isVisible('#sellBtn'), true, 'admins can add phones');
+  assert.equal(await p.isVisible('#adminBtn'), true, 'admins can manage the store');
+  assert.equal(await p.textContent('#msgN'), '1', 'the customer message is unread for the store');
   await p.click('#msgBtn');
-  assert.match(await p.textContent('.modal'), /Is this still available\?/, 'inbox lists the conversation');
+  assert.match(await p.textContent('.modal'), /Test/, 'admin inbox names the customer');
   await p.click('.modal .chatrow');
-  await p.waitForSelector('.modal .bub.me');
+  await p.waitForSelector('.modal .bub >> text=Is this still available?');
+  assert.match(await p.textContent('.modal'), /Contact: viber 0917 000/, 'staff see how to reach the customer');
+  await p.fill('.modal textarea', 'Yes, come by today.');
+  await p.click('.modal button:text-is("Send")');
+  await p.waitForSelector('.modal .bub.me >> text=Yes, come by today.');
   await p.keyboard.press('Escape');
-
-  // location (fresh browser with a device position in Makati): nearest city is picked on the device, then used for distance
-  const ctx2 = await b.newContext({ viewport: { width: 1280, height: 800 }, geolocation: { latitude: 14.5547, longitude: 121.0244 }, permissions: ['geolocation'] });
-  const q = await ctx2.newPage();
-  q.on('pageerror', (e) => errs.push(e.message));
-  await q.goto(url);
-  await q.waitForSelector('.r:not(.empty)');
-  assert.match(await q.textContent('#fchips .loc'), /Set my area/, 'asks for an area before it can measure distance');
-  await q.click('#fchips .loc');
-  await q.click('.modal >> text=Use my location');
-  await q.waitForFunction(() => /Makati/.test(document.querySelector('#fchips .loc')?.textContent ?? ''), null, { timeout: 8000 });
-  assert.match(await q.textContent('#toast'), /nearest city/, 'explains that only a city is used');
-  // radius filter: only sellers in or near Makati remain
-  const total = +/(\d+) /.exec(await q.textContent('#status'))?.[1] || 38;
-  await q.click('#fBtn');
-  await q.selectOption('.modal select >> nth=2', '25');
-  await q.keyboard.press('Escape');
-  await q.waitForTimeout(800);
-  assert.match(await q.textContent('#fchips'), /Within 25 km/, 'radius chip');
-  const near = +/(\d+) match/.exec(await q.textContent('#p0 .foot'))[1];
-  assert(near > 0 && near < total, 'radius narrows the board (' + near + ' of ' + total + ')');
-  // a listing shows how far it is
-  await q.locator('.r:not(.empty)').first().click();
-  assert.match(await q.textContent('.modal .specs'), /(in your area|≈ \d+ km from Makati)/, 'distance shown on the listing');
-  await q.keyboard.press('Escape');
-  // typing an alias works, and the choice survives a reload
-  await q.click('#fchips .loc');
-  await q.fill('.modal input', 'QC');
-  await q.click('.modal >> text=Save');
-  await q.waitForFunction(() => /Quezon City/.test(document.querySelector('#fchips .loc')?.textContent ?? ''));
-  await q.reload();
-  await q.waitForSelector('.r:not(.empty)');
-  assert.match(await q.textContent('#fchips .loc'), /Quezon City/, 'area remembered in this browser');
-  await q.click('#fchips .loc');
-  await q.fill('.modal input', 'Atlantis');
-  await q.click('.modal >> text=Save');
-  assert.match(await q.textContent('.modal .err'), /don’t know that place/, 'unknown place is refused politely');
-  await ctx2.close();
+  await p.click('#sellBtn');
+  await p.fill('input[placeholder="e.g. 32000"]', '45678');
+  await p.click('text=Add to the board');
+  await p.waitForTimeout(1200);
+  await p.fill('#q', '45,678');
+  await p.waitForTimeout(600);
+  await p.fill('#q', 'iphone');
+  await p.waitForTimeout(600);
+  await p.click('#adminBtn');
+  assert.match(await p.textContent('.modal'), /45,678/, 'new phone is in the stock list');
+  assert.match(await p.textContent('.modal'), /sample phones are still in the stock/, 'offers to clear the sample stock');
+  await p.click('.modal .tab:text-is("Team")');
+  assert.match(await p.textContent('.modal'), /Who can manage the store/);
+  await p.click('.modal .tab:text-is("Stock")');
+  await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Sold")').click();
+  await p.waitForTimeout(500);
+  assert.match(await p.textContent('.modal'), /45,678 · .*sold/, 'marked sold');
+  await p.keyboard.press('Escape');
+  // back to the customer: the reply arrives as "the store", unread
+  await p.fill('#q', '');
+  await p.click('#roleBtn');
+  assert.equal(await p.textContent('#msgN'), '1', 'the store reply is unread for the customer');
+  await p.click('#msgBtn');
+  assert.match(await p.textContent('.modal .chatrow'), /Tech Terminal/, 'replies come from the store');
+  assert.match(await p.textContent('.modal .chatrow'), /Yes, come by today\./);
+  await p.click('.modal .chatrow');
+  await p.waitForSelector('.modal .bub:not(.me) >> text=Yes, come by today.');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.textContent('#msgN'), '0', 'reading it clears the badge');
 
   assert.deepStrictEqual(errs, [], 'no page errors');
   console.log('smoke test passed');

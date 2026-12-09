@@ -1,44 +1,46 @@
-// Messages: the inbox, and one conversation between a buyer and a seller about one listing.
-import { state, canReview } from '../state';
+// Messages between customers and the store. A customer has one conversation per phone with "Tech Terminal";
+// every admin sees all of them and answers as the store, so customers never learn which admin replied.
+import { state, isMine } from '../state';
 import type { Message, Thread } from '../types';
 import { ago, el, hhmm, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, show } from '../modal';
-import { avatar } from '../chrome';
+import { avatar, storeAvatar } from '../chrome';
 import { openDetail } from './detail';
-import { openProfile } from './profile';
-import { openReport } from './report';
 import { icon } from '../icons';
 
 const drafts: Record<string, string> = {};
 
-const otherOf = (t: Thread) => (t.sellerId === state.myId ? t.buyerId : t.sellerId);
 const listingOf = (t: Thread) => state.listings.find((l) => l.id === t.listingId);
-const title = (t: Thread) => { const l = listingOf(t); return l ? l.brand + ' ' + l.model : 'A listing that is no longer up'; };
+const title = (t: Thread) => { const l = listingOf(t); return l ? l.brand + ' ' + l.model : 'A phone that is no longer listed'; };
+const customerName = (t: Thread) => state.profiles[t.customerId]?.name || 'A customer';
 
 export function openInbox(silent?: boolean) {
   state.viewingThread = null;
+  const staff = state.isAdmin;
   const threads = state.threads.filter((t) => t.last); // a conversation nobody has written in yet is not shown
   const rows = threads.map((t) => {
-    const o = state.profiles[otherOf(t)], selling = t.sellerId === state.myId;
+    const who = staff ? customerName(t) : 'Tech Terminal';
     return el('div', { class: 'prow chatrow' + (t.unread ? ' unread' : ''), role: 'button', tabindex: '0', onclick: () => openThread(t.id) },
-      avatar(o || { name: '?' }, 38),
+      staff ? avatar(state.profiles[t.customerId] || { name: '?' }, 38) : storeAvatar(38),
       el('div', { class: 'm' },
-        el('b', {}, o?.name || 'Someone'),
-        el('small', {}, title(t) + ' · ' + (selling ? 'you’re selling' : 'you’re buying')),
-        el('small', { class: 'snip' }, (t.lastBy === state.myId ? 'You: ' : '') + t.last)),
+        el('b', {}, who),
+        el('small', {}, title(t)),
+        el('small', { class: 'snip' }, (staff ? (t.lastFromStore ? 'Store: ' : '') : (t.lastFromStore ? '' : 'You: ')) + t.last)),
       el('div', { class: 'a', style: 'flex-direction:column;align-items:flex-end;gap:4px' }, el('small', { style: 'color:var(--mut)' }, ago(t.lastAt)), t.unread ? el('span', { class: 'dot' }, String(t.unread)) : null));
   });
   show([
-    el('h2', {}, 'Messages'),
-    el('p', { class: 'sub' }, 'Your conversations with buyers and sellers. Open a phone and tap “Message seller” to start one.'),
+    el('h2', {}, staff ? 'Customer messages' : 'Messages'),
+    el('p', { class: 'sub' }, staff
+      ? 'Every customer conversation. Anyone on the team can answer; customers see the store, not who replied.'
+      : 'Your conversations with the store. Open a phone and tap “Message the store” to ask about it.'),
     rows.length ? rows : el('div', { style: 'color:var(--mut);padding:18px 0' }, 'No conversations yet.'),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: () => openInbox(true), silent });
 }
 
 function bubble(m: Message) {
-  return el('div', { class: 'bub' + (m.senderId === state.myId ? ' me' : '') }, m.body, el('small', {}, hhmm(new Date(m.ts))));
+  return el('div', { class: 'bub' + (isMine(m) ? ' me' : '') }, m.body, el('small', {}, hhmm(new Date(m.ts))));
 }
 const dayLabel = (ts: number) => {
   const d = new Date(ts), today = new Date();
@@ -50,7 +52,7 @@ export function openThread(id: string) {
   const first = state.threads.find((x) => x.id === id);
   if (!first) { toast('That conversation is no longer available.'); return; }
   state.viewingThread = id;
-  const me = state.myId, otherId = otherOf(first), o = state.profiles[otherId];
+  const staff = state.isAdmin;
   const list = el('div', { class: 'msgs', 'aria-live': 'polite' });
   const input = el('textarea', { rows: 2, maxlength: 2000, placeholder: 'Write a message…  (Enter to send, Shift+Enter for a new line)', 'aria-label': 'Message' });
   input.value = drafts[id] ?? '';
@@ -71,22 +73,22 @@ export function openThread(id: string) {
   input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void doSend(); } };
 
   const head = el('div', { class: 'phead', style: 'margin-bottom:6px' });
-  const tools = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px' });
+  let composerMounted = false, firstPaint = true;
   const foot = el('div', {});
-  let footMode = '', toolsKey = '', firstPaint = true;
 
   const paint = () => {
     const t = state.threads.find((x) => x.id === id);
     if (!t) { closeModal(); return; }
-    const l = listingOf(t), msgs = state.messages[id] ?? [], blocked = state.blocked.has(otherId), mineSell = t.sellerId === me;
+    const l = listingOf(t), msgs = state.messages[id] ?? [];
     state.viewingThread = id;
 
+    const prof = state.profiles[t.customerId];
     head.textContent = '';
-    head.append(avatar(o || { name: '?' }, 44), el('div', { style: 'min-width:0' },
-      el('h2', { style: 'margin:0;padding-right:34px;cursor:pointer', onclick: () => { state.viewingThread = null; openProfile(otherId); } }, o?.name || 'Someone'),
+    head.append(staff ? avatar(prof || { name: '?' }, 44) : storeAvatar(44), el('div', { style: 'min-width:0' },
+      el('h2', { style: 'margin:0;padding-right:34px' }, staff ? customerName(t) : 'Tech Terminal'),
       l ? el('button', { class: 'linkbtn', style: 'text-align:left', onclick: () => { state.viewingThread = null; openDetail(l.id); } }, l.brand + ' ' + l.model + ' · ' + l.storage + ' · ' + money(l.price) + (l.status === 'sold' ? ' (sold)' : ''))
-        : el('small', { style: 'color:var(--mut)' }, 'This listing is no longer up'),
-      el('div', { style: 'color:var(--mut);font-size:12.5px' }, mineSell ? 'Asking about your phone' : 'You’re the buyer')));
+        : el('small', { style: 'color:var(--mut)' }, 'This phone is no longer listed'),
+      staff && prof?.contact ? el('div', { style: 'color:var(--mut);font-size:12.5px' }, 'Contact: ' + prof.contact) : null));
 
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     list.textContent = '';
@@ -96,44 +98,33 @@ export function openThread(id: string) {
       if (d !== day) { day = d; list.append(el('div', { class: 'day' }, d)); }
       list.append(bubble(m));
     }
-    if (!msgs.length) list.append(el('div', { class: 'day' }, mineSell ? 'No messages yet.' : 'Say hello – ask if it’s still available, the battery health, or where to meet.'));
+    if (!msgs.length) list.append(el('div', { class: 'day' }, staff ? 'No messages yet.' : 'Ask if it’s still available, the battery health, or when you can come by.'));
     if (firstPaint || nearBottom) list.scrollTop = list.scrollHeight;
 
-    // the composer is only rebuilt when it changes mode, so typing and focus survive live updates
-    const mode = blocked ? 'blocked' : 'open';
-    if (mode !== footMode) {
-      footMode = mode;
-      foot.textContent = '';
-      if (blocked) foot.append(el('div', { class: 'note' }, 'You blocked this person, so you won’t get their messages and they can’t see your listings. ', el('button', { class: 'linkbtn', onclick: () => { void backend.setBlocked(otherId, false).catch(() => toast('Could not unblock.')); } }, 'Unblock')));
-      else foot.append(el('div', { class: 'composer' }, input, sendBtn), err);
-    }
-
-    const key = [blocked, !!l, canReview(t.sellerId), mineSell].join();
-    if (key !== toolsKey) {
-      toolsKey = key;
-      tools.textContent = '';
-      if (!mineSell && canReview(t.sellerId)) tools.append(el('button', { class: 'btn sec sm', onclick: () => { state.viewingThread = null; openProfile(t.sellerId); } }, icon('star', 15), 'Review this seller'));
-      if (!mineSell && l) tools.append(el('button', { class: 'btn ghost sm', onclick: () => { state.viewingThread = null; openReport(l); } }, icon('flag', 15), 'Report listing'));
-      if (!blocked) tools.append(confirmBtn('Block ' + (o?.name || 'this person'), 'ghost', async () => { try { await backend.setBlocked(otherId, true); toast('Blocked.'); } catch { toast('Could not block.'); } }));
-    }
+    // the composer is built once, so typing and focus survive live updates
+    if (!composerMounted) { composerMounted = true; foot.append(el('div', { class: 'composer' }, input, sendBtn), err); }
 
     if (firstPaint) firstPaint = false;
-    if (msgs.some((m) => m.senderId !== me && !m.read)) void backend.markRead(id).catch(() => {});
+    const theirs = msgs.some((m) => !isMine(m) && !m.read);
+    if (theirs) void backend.markRead(id).catch(() => {});
   };
 
   show([
     head,
-    el('div', { class: 'note blue', style: 'margin:6px 0 8px' }, 'Keep it safe: meet in a busy public place, check the phone before you pay, and never send money in advance. Nobody here will ask you for a code.'),
-    list, foot, tools,
-    el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: () => { state.viewingThread = null; openInbox(); } }, icon('back', 16), 'All messages'), el('button', { class: 'btn', onclick: closeModal }, 'Close')),
+    staff ? null : el('div', { class: 'note blue', style: 'margin:6px 0 8px' }, 'The store replies here. We will never ask for a card number, an OTP or a code in chat.'),
+    list, foot,
+    el('div', { class: 'acts' },
+      el('button', { class: 'btn ghost', onclick: () => { state.viewingThread = null; openInbox(); } }, icon('back', 16), 'All messages'),
+      staff ? confirmBtn('Delete conversation', 'ghost', async () => { try { await backend.deleteThread(id); state.viewingThread = null; toast('Conversation deleted.'); openInbox(); } catch (e) { toast((e as Error).message); } }) : null,
+      el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: paint });
   paint();
   void backend.loadMessages(id).then(paint).catch(() => {});
   input.focus({ preventScroll: true });
 }
 
-/** Start (or continue) a conversation about a listing. Needs an account and a profile; the caller guards that. */
-export async function messageSeller(listingId: string) {
+/** Start (or continue) a conversation with the store about a phone. Needs an account and a profile; the caller guards that. */
+export async function messageStore(listingId: string) {
   try { openThread(await backend.openThread(listingId)); }
   catch (e) { toast((e as Error).message); }
 }

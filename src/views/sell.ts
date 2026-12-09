@@ -1,10 +1,9 @@
 import { BRANDS, CAT, CONDS, STORAGES } from '../catalog';
 import type { Listing } from '../types';
-import { state, gate, photoCache, myProfile } from '../state';
+import { state, gate, photoCache } from '../state';
 import { el, num, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, show } from '../modal';
-import { guardProfile } from '../chrome';
 
 /** Downscale a photo to ~640px JPEG (≤ ~90 KB where possible) so it stays small. */
 function shrink(file: File): Promise<string> {
@@ -29,8 +28,8 @@ function shrink(file: File): Promise<string> {
 }
 
 export function openSell(existing?: Listing) {
-  const edit = !!existing, me = myProfile();
-  if (!me) { guardProfile(() => openSell(existing)); return; }
+  const edit = !!existing;
+  if (!state.isAdmin) { toast('Only store admins can change the stock.'); return; }
   const field = (label: string, node: Node) => el('div', {}, el('label', {}, label), node);
   const f = {
     brand: el('select', {}, BRANDS.map((b) => el('option', { value: b }, b))),
@@ -42,8 +41,6 @@ export function openSell(existing?: Listing) {
     battery: el('input', { type: 'number', min: 1, max: 100, placeholder: 'e.g. 91' }),
     color: el('input', { placeholder: 'e.g. Natural Titanium', maxlength: 30 }),
     price: el('input', { type: 'number', min: 500, step: 100, placeholder: 'e.g. 32000' }),
-    city: el('input', { placeholder: 'Where you can meet', maxlength: 40, value: me.city || '', list: 'ph-places', autocomplete: 'off' }),
-    contact: el('input', { placeholder: 'Viber / Messenger / phone – shown when a buyer taps “Show contact”', maxlength: 80, value: me.contact || '' }),
     notes: el('textarea', { rows: 3, maxlength: 500, placeholder: "Scratches, repairs, what's included…" }),
     tested: el('input', { type: 'checkbox' }),
     unlocked: el('input', { type: 'checkbox' }),
@@ -64,7 +61,7 @@ export function openSell(existing?: Listing) {
     file.value = '';
     paintThumbs();
   };
-  const drop = el('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => file.click(), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') file.click(); } }, '📷  Add up to 3 photos', el('div', { style: 'font-size:12px' }, 'Front, back and the battery-health screen sell fastest'));
+  const drop = el('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => file.click(), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') file.click(); } }, '📷  Add up to 3 photos', el('div', { style: 'font-size:12px' }, 'Front, back and the battery-health screen'));
 
   function fillModels() {
     const list = CAT[f.brand.value];
@@ -105,7 +102,7 @@ export function openSell(existing?: Listing) {
     if (existing.brand === 'Other' || idx < 0) f.other.value = existing.model;
     f.other.style.display = existing.brand === 'Other' || idx < 0 ? '' : 'none';
     f.year.value = String(existing.year); f.storage.value = existing.storage; f.cond.value = existing.condition; f.battery.value = existing.battery ? String(existing.battery) : ''; f.color.value = existing.color || '';
-    f.price.value = String(existing.price); f.city.value = existing.city || me.city || ''; f.contact.value = existing.contact || ''; f.notes.value = existing.notes || '';
+    f.price.value = String(existing.price); f.notes.value = existing.notes || '';
     f.tested.checked = !!existing.tested; f.unlocked.checked = !!existing.unlocked; f.box.checked = !!existing.box;
     if ((existing.np ?? 0) > 0) backend.getPhotos(existing.id).then((a) => { if (!imgsChanged) { imgs = a.slice(); paintThumbs(); } }).catch(() => {});
     updatePrev();
@@ -113,16 +110,15 @@ export function openSell(existing?: Listing) {
   const submit = el('button', {
     class: 'btn',
     onclick: async () => {
-      const b = f.brand.value, model = modelName(), price = Math.round(+f.price.value), year = Math.round(+f.year.value), battery = f.battery.value ? Math.round(+f.battery.value) : null, contact = f.contact.value.trim();
+      const b = f.brand.value, model = modelName(), price = Math.round(+f.price.value), year = Math.round(+f.year.value), battery = f.battery.value ? Math.round(+f.battery.value) : null;
       if (!model) { err.textContent = 'Enter the model name.'; return; }
       if (!(price >= 500 && price <= 1000000)) { err.textContent = 'Enter a price in PHP (500 – 1,000,000).'; return; }
       if (!(year >= 2010 && year <= 2027)) { err.textContent = 'Enter a valid release year.'; return; }
       if (battery !== null && !(battery >= 1 && battery <= 100)) { err.textContent = 'Battery health must be 1–100%.'; return; }
-      if (!contact) { err.textContent = 'Add a way for buyers to reach you.'; return; }
-      const base: Partial<Listing> = existing ?? { id: crypto.randomUUID(), status: 'active', createdAt: Date.now(), sellerId: state.myId };
+      const base: Partial<Listing> = existing ?? { id: crypto.randomUUID(), status: 'active', createdAt: Date.now() };
       const l = {
         ...base, brand: b, model: model.slice(0, 40), year, storage: f.storage.value, price, condition: f.cond.value, battery, color: f.color.value.trim().slice(0, 30), notes: f.notes.value.trim().slice(0, 500),
-        seller: me.name, city: f.city.value.trim().slice(0, 40), contact: contact.slice(0, 80), tested: f.tested.checked, unlocked: f.unlocked.checked, box: f.box.checked, np: imgs.length, updatedAt: Date.now(),
+        tested: f.tested.checked, unlocked: f.unlocked.checked, box: f.box.checked, np: imgs.length, updatedAt: Date.now(),
       } as Listing;
       if (existing && price < existing.price) { l.prevPrice = existing.price; l.droppedAt = Date.now(); }
       else if (existing && price > existing.price) { delete l.prevPrice; delete l.droppedAt; }
@@ -131,17 +127,17 @@ export function openSell(existing?: Listing) {
         await backend.save(l); // the listing must exist before photo rows can point at it
         if (!existing || imgsChanged) { if (imgs.length || existing) await backend.setPhotos(l.id, imgs); delete photoCache[l.id]; }
         closeModal();
-        toast(existing ? 'Listing updated' : 'Posted! Watch it land on the board.');
+        toast(existing ? 'Phone updated' : 'Added! Watch it land on the board.');
       } catch (e) { submit.disabled = false; err.textContent = e instanceof Error && e.message ? e.message : 'Could not save – please try again.'; }
     },
-  }, edit ? 'Save changes' : 'Post to the board');
-  show([el('h2', {}, edit ? 'Edit listing' : 'Post a phone'), el('p', { class: 'sub' }, edit ? 'Lower the price and it gets a “Price drop” badge.' : 'Takes about a minute. You can edit or remove it any time.'),
+  }, edit ? 'Save changes' : 'Add to the board');
+  show([el('h2', {}, edit ? 'Edit phone' : 'Add a phone'), el('p', { class: 'sub' }, edit ? 'Lower the price and it gets a “Price drop” badge.' : 'It goes on the board straight away, for every admin to manage.'),
     el('div', { class: 'grid2' }, field('Brand', f.brand), field('Model', el('div', {}, f.model, f.other))),
     el('div', { class: 'grid2' }, field('Release year', f.year), field('Storage', f.storage)),
     el('div', { class: 'grid2' }, field('Condition', f.cond), field('Battery health % (optional)', f.battery)),
     el('div', { class: 'grid2' }, field('Colour', f.color), field('Price (PHP)', f.price)), prev,
     el('label', {}, 'Photos'), drop, file, thumbs,
     el('label', {}, 'Checks'), el('label', { class: 'chk' }, f.tested, 'Fully tested – all functions work'), el('label', { class: 'chk' }, f.unlocked, 'Network / carrier unlocked'), el('label', { class: 'chk' }, f.box, 'Includes box & accessories'),
-    field('Notes', f.notes), el('div', { class: 'grid2' }, field('Meet-up area', f.city), field('Contact', f.contact)),
+    field('Notes', f.notes),
     err, el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: closeModal }, 'Cancel'), submit)]);
 }

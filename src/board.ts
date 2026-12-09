@@ -8,8 +8,6 @@ import { isModalOpen } from './modal';
 import { backend } from './backend';
 import { openDetail } from './views/detail';
 import { requireUser } from './chrome';
-import { openLocation } from './views/location';
-import { nearScore, originPlace, whereFilter } from './where';
 import { SORTS, describeSearch, filterLabels, filtersActive as filtersActiveOf, passes, sortListings } from './filter';
 
 // ---------- flip tiles ----------
@@ -101,14 +99,14 @@ export const cycleBrands = () => {
   const b = BRANDS.filter((x) => active().some((l) => l.brand === x));
   return b.length ? b : ['Apple', 'Samsung'];
 };
-export const rowsOf = (b: string | null) => sortListings(active().filter((l) => l.brand === b), gate.f.sort, nearScore);
+export const rowsOf = (b: string | null) => sortListings(active().filter((l) => l.brand === b), gate.f.sort);
 const countOf = (b: string | null) => active().filter((l) => l.brand === b).length;
 const newestStamp = (ls: Listing[]) => ls.reduce((m, l) => Math.max(m, l.createdAt), 0) || undefined;
 
 export const filtersActive = () => filtersActiveOf(gate.f);
 export const searchMode = () => !!gate.q || filtersActive() > 0;
 
-export const matches = () => { const w = whereFilter(); return sortListings(active().filter((l) => passes(l, gate.q, gate.f, w)), gate.f.sort, nearScore); };
+export const matches = () => sortListings(active().filter((l) => passes(l, gate.q, gate.f)), gate.f.sort);
 
 /** The one brand both platforms share, or null. That is a single held brand, or a board that only has one brand. */
 function oneBrand(): string | null {
@@ -174,7 +172,7 @@ function boardView(): PanelView[] {
 function announce(ids: string[]) {
   const l = state.listings.filter((x) => ids.includes(x.id) && live(x)).sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!l) return;
-  const hit = l.sellerId !== state.myId && state.searches.find((s) => passes(l, s.q || '', s.f || F0(), whereFilter()));
+  const hit = state.searches.find((s) => passes(l, s.q || '', s.f || F0()));
   toast(hit ? 'Saved search “' + hit.name + '”: ' + l.brand + ' ' + l.model + ' ' + money(l.price) : 'NEW · ' + l.brand + ' ' + l.model + ' ' + l.storage + ' – ' + money(l.price));
   if (searchMode()) return;
   syncPanels();
@@ -228,7 +226,7 @@ export function renderBoard() {
 
 // ---------- search / filter chips ----------
 export function clearSearch() {
-  gate.q = ''; gate.sp = 0; gate.f = { ...F0(), sort: gate.f.sort, near: gate.f.near }; // sort order and chosen area are view preferences, not part of a search
+  gate.q = ''; gate.sp = 0; gate.f = { ...F0(), sort: gate.f.sort }; // the sort order is a view preference, not part of a search
   $<HTMLInputElement>('q').value = '';
 }
 
@@ -267,7 +265,6 @@ function renderGate() {
       gate.f.sort = ss.value as Filters['sort']; gate.sp = 0;
       for (const p of gate.pn) { p.page = 0; p.t0 = Date.now(); }
       renderBoard();
-      if (gate.f.sort === 'near' && !originPlace()) openLocation(); // distance needs a starting point
     };
   }
   ss.value = gate.f.sort;
@@ -279,11 +276,9 @@ function renderGate() {
   fb.className = 'ctl' + (n ? ' on' : '');
   const fc = $('fchips');
   fc.textContent = '';
-  const origin = originPlace();
-  fc.append(el('button', { class: 'fchip loc', title: 'The area used for “Nearest first” and distance filters. It stays in this browser.', onclick: () => openLocation() }, icon('pin', 14), origin ? origin.name : 'Set my area'));
   filterLabels(gate.f).forEach(([t, fn]) => fc.append(el('button', { class: 'fchip', title: 'Remove filter', onclick: () => { fn(); gate.sp = 0; renderBoard(); } }, t)));
   if (searchMode()) fc.append(el('button', { class: 'fchip save', onclick: saveCurrentSearch }, icon('bookmark', 14), 'Save this search'));
-  $('hint').textContent = gate.f.sort === 'near' && !origin ? 'Pick your area (the pin button above) so phones can be sorted by distance.' : searchMode()
+  $('hint').textContent = searchMode()
     ? 'Showing matches from every brand – clear the search and filters or tap Auto to go back to cycling.'
     : gate.pins.length === 1 ? 'Holding ' + gate.pins[0] + ' on both platforms – they fill together, then page on to the next phones. Tap the brand again or Auto to release.'
     : gate.pins.length ? 'Holding ' + gate.pins.join(' & ') + ' – paging through all their posts. Tap a brand again or Auto to release.'

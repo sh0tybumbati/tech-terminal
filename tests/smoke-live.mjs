@@ -14,18 +14,19 @@ try {
   p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errs.push(m.text()); });
   await p.goto(url);
   await p.waitForSelector('.r:not(.empty)', { timeout: 15000 });
-  assert.match(await p.textContent('#status'), /Live · \d+ phones/, 'live status');
+  assert.match(await p.textContent('#status'), /In stock · \d+/, 'live status');
   assert.match(await p.textContent('#me'), /Sign in/, 'visitors are offered sign-in, not forced');
   assert((await p.locator('.r:not(.empty)').count()) >= 6, 'board shows listings without signing in');
-  // a listing opens, and contact details are not handed to visitors
+  // visitors see no admin controls, and a phone shows no seller, contact or report button
+  assert.equal(await p.isVisible('#sellBtn'), false, 'no "Add a phone" for visitors');
+  assert.equal(await p.isVisible('#adminBtn'), false, 'no "Manage store" for visitors');
   await p.locator('.r:not(.empty)').first().click();
   assert.match(await p.textContent('.modal h2'), /\w+/);
-  await p.click('text=Show contact');
-  assert.match(await p.textContent('.modal h2'), /Sign in or create an account/, 'contact needs an account');
-  assert(!(await p.content()).includes('Viber 0900 000 0000'), 'no contact detail leaked into the page');
-  // posting asks for an account; both sign-in methods are offered
-  await p.keyboard.press('Escape');
-  await p.click('#sellBtn');
+  assert.match(await p.textContent('.modal'), /Sold by the store/);
+  assert.equal(await p.locator('.modal >> text=Show contact').count(), 0, 'no contact detail to leak');
+  assert.equal(await p.locator('.modal button:text-is("Report")').count(), 0, 'nothing to report');
+  // messaging the store asks for an account; both sign-in methods are offered
+  await p.click('.modal >> text=Message the store');
   assert.match(await p.textContent('.modal h2'), /Sign in or create an account/);
   await p.waitForSelector('.modal >> text=Continue with Google', { timeout: 10000 }); // appears once the provider lookup resolves
   assert.equal(await p.locator('.modal >> text=Continue with Facebook').count(), 0, 'Facebook stays hidden until VITE_ENABLE_FACEBOOK=1');
@@ -34,7 +35,8 @@ try {
   assert(await p.locator('.modal input[type=password]').count(), 'password option');
   await p.keyboard.press('Escape');
   // regression: closing the sign-in dialog straight away must not let the late provider lookup reopen it
-  await p.click('#sellBtn');
+  await p.locator('.r:not(.empty)').first().click();
+  await p.click('.modal >> text=Message the store');
   await p.keyboard.press('Escape');
   await p.waitForTimeout(2500);
   assert(!(await p.evaluate(() => document.getElementById('back').classList.contains('show'))), 'sign-in dialog stays closed');

@@ -28,7 +28,7 @@ jobs:
       - run: npm run build        # typechecks (tsc) then bundles (vite)
       - run: npx playwright install --with-deps chromium
       - run: npm run build:demo   # same app without Supabase credentials = the localStorage demo
-      - run: node tests/smoke.mjs        # demo build, full sign-up/post/search flow
+      - run: node tests/smoke.mjs        # demo build: customer + admin flows
       - run: node tests/smoke-live.mjs   # live build as an anonymous visitor (read-only against Supabase)
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -14,7 +14,6 @@ export function openSignIn(next?: () => void) {
   let sentTo: string | null = null; // set once a code has been emailed
   let note = '';
   let providers: Providers = { google: false, facebook: false };
-  void enabledProviders().then((p) => { providers = p; draw(); });
 
   const err = el('div', { class: 'err' });
   const fail = (e: unknown) => { err.textContent = e instanceof Error ? e.message : 'Something went wrong. Please try again.'; };
@@ -30,20 +29,28 @@ export function openSignIn(next?: () => void) {
     return b;
   };
 
+  // The social buttons live in one container that is filled in when the provider lookup resolves. That must not
+  // redraw the dialog, or it would wipe an email or password the person has already started typing.
+  const social = el('div', { style: 'display:flex;flex-direction:column;gap:8px;margin:12px 0 4px' });
+  const socialWrap = el('div', { style: 'display:none' }, social, el('div', { class: 'hint', style: 'text-align:center;margin:8px 0 0;color:var(--mut)' }, 'or use your email'));
+  const addProvider = (on: boolean, key: 'google' | 'facebook', label: string) => {
+    if (!on) return;
+    social.append(actionBtn('btn ghost', 'Continue with ' + label, 'Opening…', async () => { await oauthSignIn(key); }));
+  };
+  void enabledProviders().then((p) => {
+    providers = p;
+    social.textContent = '';
+    addProvider(providers.google, 'google', 'Google');
+    addProvider(providers.facebook, 'facebook', 'Facebook');
+    socialWrap.style.display = social.childElementCount ? '' : 'none';
+  });
+
   let first = true;
   function draw() {
     // late async redraws (provider list) must not resurrect a dialog the person already closed or replaced
     if (!first && (!isModalOpen() || !document.querySelector('#modal h2[data-signin]'))) return; // a closed dialog keeps its old content, so also check it is open
     first = false;
     const email = el('input', { type: 'email', placeholder: 'you@example.com', autocomplete: 'email', value: sentTo ?? '' });
-    const social = el('div', { style: 'display:flex;flex-direction:column;gap:8px;margin:12px 0 4px' });
-    const addProvider = (on: boolean, key: 'google' | 'facebook', label: string) => {
-      if (!on) return;
-      social.append(actionBtn('btn ghost', 'Continue with ' + label, 'Opening…', async () => { await oauthSignIn(key); }));
-    };
-    addProvider(providers.google, 'google', 'Google');
-    addProvider(providers.facebook, 'facebook', 'Facebook');
-
     const tabs = el('div', { class: 'tabs' },
       el('button', { class: 'tab' + (tab === 'code' ? ' on' : ''), onclick: () => { tab = 'code'; note = ''; draw(); } }, 'Email code'),
       el('button', { class: 'tab' + (tab === 'password' ? ' on' : ''), onclick: () => { tab = 'password'; note = ''; draw(); } }, 'Password'));
@@ -94,8 +101,8 @@ export function openSignIn(next?: () => void) {
       body = el('div', {}, el('label', {}, 'Email'), email, el('label', {}, 'Password'), pw,
         el('div', { class: 'acts', style: 'justify-content:space-between;align-items:center' }, forgot, el('div', { style: 'display:flex;gap:8px' }, create, signIn)));
     }
-    show([el('h2', { 'data-signin': '1' }, 'Sign in or create an account'), el('p', { class: 'sub' }, 'Browsing is open to everyone. You only need an account to post, save phones or see contact details.'),
-      social.childElementCount ? [social, el('div', { class: 'hint', style: 'text-align:center;margin:8px 0 0;color:var(--mut)' }, 'or use your email')] : null,
+    show([el('h2', { 'data-signin': '1' }, 'Sign in or create an account'), el('p', { class: 'sub' }, 'Browsing is open to everyone. You only need an account to message the store or save phones.'),
+      socialWrap,
       tabs, note ? el('div', { class: 'note blue' }, note) : null, body, err], { silent: true });
   }
   draw();

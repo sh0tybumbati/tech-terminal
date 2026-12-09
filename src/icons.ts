@@ -18,6 +18,7 @@ const PATHS: Record<string, string> = {
   locate: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/>',
   sort: '<path d="M8 5v14M8 5 4.5 8.5M8 5l3.5 3.5"/><path d="M16 19V5m0 14-3.5-3.5M16 19l3.5-3.5"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  store: '<path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0"/><path d="M5.5 12v8h13v-8"/><path d="M10 20v-4.5h4V20"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
 };
 

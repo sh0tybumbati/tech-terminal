@@ -1,8 +1,8 @@
 // Header and small shared UI: status pill, who-am-I button, favourite badge, session guards.
 import { $, el, toast } from './util';
-import { state, active, myProfile, ratingOf, unreadTotal } from './state';
+import { state, active, myProfile, unreadTotal } from './state';
 import { backend } from './backend';
-import { openProfile, openProfileForm } from './views/profile';
+import { openAccount, openProfileForm } from './views/profile';
 import { openSignIn } from './views/auth';
 
 export function avatar(p: { name?: string; color?: string } | null | undefined, size: number) {
@@ -10,35 +10,35 @@ export function avatar(p: { name?: string; color?: string } | null | undefined, 
   return el('span', { class: 'avatar', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:${p?.color || '#7a839c'}` }, name.trim().charAt(0).toUpperCase());
 }
 
-export function starsEl(id: string) {
-  const r = ratingOf(id), k = Math.round(r.avg);
-  return el('span', { class: 'stars', title: r.n ? r.avg.toFixed(1) + ' out of 5' : 'No reviews yet' },
-    r.n ? '★★★★★'.slice(0, k) + '☆☆☆☆☆'.slice(0, 5 - k) : '☆☆☆☆☆',
-    el('em', {}, r.n ? r.avg.toFixed(1) + ' (' + r.n + ')' : 'No reviews yet'));
+/** The store's own round badge, used wherever a conversation shows "the store" (the same for every admin). */
+export function storeAvatar(size: number) {
+  return el('span', { class: 'avatar', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:#171a20;color:var(--amber)` }, 'T');
 }
 
 export function setStatus() {
   const s = $('status');
   s.className = 'pill ' + (state.mode === 'live' ? 'live' : 'demo');
   s.textContent = '';
-  s.append(el('i'), state.mode === 'live' ? 'Live · ' + active().length + ' phones' : (state.seedMode ? 'Static demo' : 'Offline demo'));
-  s.title = state.mode === 'live' ? 'New phones appear on the board the moment they’re posted.' : 'Sample listings are preloaded; anything you post stays in this browser only.';
+  s.append(el('i'), state.mode === 'live' ? 'In stock · ' + active().length : (state.seedMode ? 'Static demo' : 'Offline demo'));
+  s.title = state.mode === 'live' ? 'New phones appear on the board the moment the store adds them.' : 'Sample stock is preloaded; anything you change stays in this browser only.';
 }
 
 export function updateMe() {
   const m = $('me');
   m.textContent = '';
   const p = myProfile();
-  if (p) m.append(el('button', { class: 'who', onclick: () => openProfile(state.myId), title: 'Your profile' }, avatar(p, 32), el('span', { class: 'wn' }, p.name)));
+  if (p) m.append(el('button', { class: 'who', onclick: () => openAccount(), title: 'Your account' }, avatar(p, 32), el('span', { class: 'wn' }, p.name)));
   else if (!state.user) m.append(el('button', { class: 'btn ghost sm', onclick: () => openSignIn() }, 'Sign in'));
   else m.append(el('button', { class: 'btn ghost sm', onclick: () => guardProfile(() => {}) }, state.mode === 'live' ? 'Finish profile' : 'Sign up'));
 }
 
-/** Show the moderator button (and its count) only to moderators. */
+/** Admin-only controls: the stock manager and "Post a phone". Customers never see them. */
 export function updateAdmin() {
   $('adminBtn').style.display = state.isAdmin ? '' : 'none';
-  $('repN').textContent = String(state.reports.length);
-  $('repN').classList.toggle('z', !state.reports.length);
+  $('sellBtn').style.display = state.isAdmin ? '' : 'none';
+  const demo = $('roleBtn');
+  demo.style.display = state.mode === 'local' ? '' : 'none';
+  demo.querySelector('.lbl')!.textContent = state.isAdmin ? 'Demo: admin' : 'Demo: customer';
 }
 
 export const updateFavBadge = () => { const n = state.favs.length; $('favN').textContent = String(n); $('favN').classList.toggle('z', !n); $('favBtn').classList.toggle('has', n > 0); };
@@ -67,7 +67,8 @@ export function requireUser(next: () => void) {
 /** Run `next` once the visitor has an account *and* a profile, asking for whichever is missing. */
 export function guardProfile(next: () => void) {
   requireUser(() => {
-    if (state.suspension) { toast('Your account is suspended: ' + state.suspension + '. If you think this is a mistake, contact support.'); return; } if (!myProfile()) openProfileForm(true, next); else next(); });
+    if (!myProfile()) openProfileForm(true, next); else next();
+  });
 }
 
 export function toggleFav(id: string) {

@@ -1,6 +1,6 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { describeSearch, filterLabels, filtersActive, passes, sortListings, storageGB, SORTS } from '../src/filter';
-import { F0, EXP_MS, expired, live, ratingOf, state } from '../src/state';
+import { F0, live } from '../src/state';
 import { seedDemo } from '../src/demo';
 import { ago, money, num } from '../src/util';
 import { CAT, BRANDS } from '../src/catalog';
@@ -8,7 +8,7 @@ import type { Listing } from '../src/types';
 
 const phone = (over: Partial<Listing> = {}): Listing => ({
   id: 'x1', brand: 'Apple', model: 'iPhone 15 Pro', year: 2023, storage: '256 GB', condition: 'B', battery: 88, price: 52000,
-  color: 'Natural Titanium', sellerId: 's1', tested: true, unlocked: true, box: false, status: 'active', createdAt: Date.now(), np: 2, ...over,
+  color: 'Natural Titanium', tested: true, unlocked: true, box: false, status: 'active', createdAt: Date.now(), np: 2, ...over,
 });
 
 describe('passes()', () => {
@@ -56,32 +56,16 @@ describe('filter chips and saved-search names', () => {
   });
 });
 
-describe('listing lifetime', () => {
-  beforeEach(() => { state.hiddenIds = new Set(); });
-  it('expires after 30 days unless it is a demo listing', () => {
-    const old = phone({ createdAt: Date.now() - EXP_MS - 1000 });
-    expect(live(old)).toBe(false);
-    expect(expired(old)).toBe(true);
-    expect(live({ ...old, demo: true })).toBe(true);
-    expect(expired({ ...old, demo: true })).toBe(false);
-  });
-  it('hides sold and moderator-hidden listings', () => {
+describe('what is on the board', () => {
+  it('shows phones that are for sale, however old, and hides sold ones', () => {
+    expect(live(phone())).toBe(true);
+    expect(live(phone({ createdAt: Date.now() - 400 * 864e5 }))).toBe(true); // store stock does not expire
     expect(live(phone({ status: 'sold' }))).toBe(false);
-    state.hiddenIds.add('x1');
-    expect(live(phone())).toBe(false);
-  });
-});
-
-describe('ratings', () => {
-  it('averages every review of a seller', () => {
-    state.reviews = { a: { s1: { stars: 5, ts: 1 } }, b: { s1: { stars: 4, ts: 2 }, s2: { stars: 1, ts: 3 } } };
-    expect(ratingOf('s1')).toEqual({ n: 2, avg: 4.5 });
-    expect(ratingOf('nobody')).toEqual({ n: 0, avg: 0 });
   });
 });
 
 describe('demo seed and catalog', () => {
-  it('seeds 38 active demo listings that all use known brands and valid grades', () => {
+  it('seeds 38 active sample phones that all use known brands and valid grades', () => {
     const rows = seedDemo();
     expect(rows).toHaveLength(38);
     expect(new Set(rows.map((r) => r.id)).size).toBe(38);
@@ -89,6 +73,7 @@ describe('demo seed and catalog', () => {
       expect(BRANDS).toContain(r.brand);
       expect('ABC').toContain(r.condition);
       expect(r.status).toBe('active');
+      expect(r.sample).toBe(true);
       expect(r.price).toBeGreaterThanOrEqual(500);
     }
   });

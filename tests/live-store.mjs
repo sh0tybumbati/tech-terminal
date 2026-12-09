@@ -1,0 +1,219 @@
+// Store end-to-end against the LIVE Supabase project, driving the built site (dist/) in separate browsers:
+// two admins and two customers. An admin adds a phone with a photo through the UI; the other admin sees it live and
+// edits it; a customer messages the store, the OTHER admin answers (the customer only ever sees "Tech Terminal");
+// read state is shared by the team; the team list works; the customer deletes their data; the admin marks the
+// phone sold and removes it (photo and rows go). Needs the SECRET key; never run in CI.
+//
+//   SUPABASE_SECRET_KEY=$(supabase projects api-keys --project-ref <ref> --reveal -o json | python3 -c \
+//     'import sys,json;print(next(k["api_key"] for k in json.load(sys.stdin) if k["type"]=="secret"))') \
+//   node tests/live-store.mjs          # after `npm run build`
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { createClient } from '@supabase/supabase-js';
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import assert from 'node:assert';
+
+const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => l.split(/=(.*)/s).slice(0, 2)));
+const url = env.VITE_SUPABASE_URL, pub = env.VITE_SUPABASE_PUBLISHABLE_KEY, secret = process.env.SUPABASE_SECRET_KEY;
+if (!url || !secret) { console.error('Need SUPABASE_SECRET_KEY in the environment.'); process.exit(1); }
+const svc = createClient(url, secret, { auth: { autoRefreshToken: false, persistSession: false } });
+const tag = randomBytes(3).toString('hex');
+const pw = randomBytes(12).toString('hex');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const mk = (who, name) => ({ who, name, email: `e2e-${who}-${tag}@e2e.tech-terminal.invalid` });
+const A1 = mk('admin1', 'Admin One'), A2 = mk('admin2', 'Admin Two'), C = mk('cust', 'Cora Customer'), D = mk('cust2', 'Dan Customer');
+const step = (s) => console.log('  ok -', s);
+const one = async (q) => { const r = await q; assert(!r.error, r.error?.message); return r.data; };
+const price = 23456;
+
+for (const u of [A1, A2, C, D]) {
+  const r = await svc.auth.admin.createUser({ email: u.email, password: pw, email_confirm: true });
+  assert(!r.error, 'create ' + u.who + ': ' + r.error?.message);
+  u.id = r.data.user.id;
+}
+for (const u of [A1, A2]) {
+  await one(svc.from('profiles').insert({ id: u.id, name: u.name, agreed_terms_at: new Date().toISOString() }));
+  await one(svc.from('admins').insert({ user_id: u.id }));
+}
+await one(svc.from('profiles').insert({ id: D.id, name: D.name, agreed_terms_at: new Date().toISOString() }));
+
+const server = await preview({ preview: { port: 4177, strictPort: true, open: false } });
+const b = await chromium.launch();
+const errs = [];
+let failed = false, listingId;
+async function open(u, ready) {
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errs.push(u.who + ': ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/fonts\.g|favicon/.test(m.text())) errs.push(u.who + ': ' + m.text().slice(0, 200)); });
+  await p.goto(server.resolvedUrls.local[0]);
+  await p.waitForSelector('.r:not(.empty)', { timeout: 20000 });
+  await p.click('#me button');
+  await p.click('.modal >> text=Password');
+  await p.fill('.modal input[type=email]', u.email);
+  await p.fill('.modal input[type=password]', pw);
+  await p.click('.modal .btn >> text="Sign in"');
+  try { await p.waitForFunction((re) => new RegExp(re).test(document.getElementById('me').textContent), ready, { timeout: 20000 }); }
+  catch (e) { console.error(u.who + ' sign-in stuck; #me=', await p.textContent('#me'), '| dialog:', (await p.textContent('.err').catch(() => '?')), '| errs:', errs.slice(-3)); throw e; }
+  return p;
+}
+const find = async (p, q) => { await p.fill('#q', q); await p.waitForTimeout(700); };
+const model = 'ZZ Store Test ' + tag;
+
+try {
+  // ---- a customer's browser: signed in but with no profile yet ----
+  const pc = await open(C, 'Finish profile');
+  assert.equal(await pc.isVisible('#sellBtn'), false, 'a customer has no "Add a phone"');
+  assert.equal(await pc.isVisible('#adminBtn'), false, 'a customer has no "Manage store"');
+  step('customer signed in: no admin controls');
+
+  // ---- admin 1 adds a phone with a photo through the UI ----
+  const p1 = await open(A1, 'Admin One');
+  assert.equal(await p1.isVisible('#sellBtn'), true, 'admin sees "Add a phone"');
+  assert.equal(await p1.isVisible('#adminBtn'), true, 'admin sees "Manage store"');
+  await p1.click('#sellBtn');
+  await p1.selectOption('.modal select >> nth=0', 'Other');
+  await p1.fill('input[placeholder="e.g. Nothing Phone (2)"]', model);
+  await p1.fill('input[placeholder="e.g. 32000"]', String(price));
+  await p1.setInputFiles('.modal input[type=file]', { name: 'p.png', mimeType: 'image/png', buffer: png });
+  await p1.waitForSelector('.modal .thumb');
+  await p1.click('.modal >> text=Add to the board');
+  await p1.waitForSelector('.modal', { state: 'hidden', timeout: 15000 }).catch(() => {});
+  const rows = await one(svc.from('listings').select('id,status,sample,listing_photos(path)').eq('model', model));
+  assert.equal(rows.length, 1, 'the phone is in the database');
+  listingId = rows[0].id;
+  assert.equal(rows[0].sample, false);
+  assert.equal(rows[0].listing_photos.length, 1, 'photo row saved');
+  const stored = await svc.storage.from('listing-photos').list(listingId);
+  assert.equal(stored.data?.length, 1, 'photo uploaded to storage, filed under the phone (not under an admin)');
+  step('admin added a phone with a photo through the UI');
+
+  // ---- admin 2 sees it live, no reload, and edits it ----
+  const p2 = await open(A2, 'Admin Two');
+  await find(p2, model);
+  assert((await p2.locator('.r:not(.empty)').count()) >= 1, 'the other admin sees it');
+  await p2.locator('.r:not(.empty)').first().click();
+  assert.match(await p2.textContent('.modal'), /Manage this phone/, 'admin tools in the detail view');
+  await p2.click('.modal >> text=Edit');
+  await p2.fill('input[placeholder="e.g. 32000"]', String(price - 1000));
+  await p2.click('.modal >> text=Save changes');
+  const edited = await one(svc.from('listings').select('price,prev_price').eq('id', listingId).single());
+  assert.equal(edited.price, price - 1000, 'a different admin edited the price');
+  assert.equal(edited.prev_price, price, 'price drop recorded');
+  step('the second admin edited the first admin\'s phone');
+  await p2.keyboard.press('Escape');
+
+  // ---- the customer finds it and messages the store (creating a profile first) ----
+  await find(pc, model);
+  await pc.locator('.r:not(.empty)').first().click();
+  assert.match(await pc.textContent('.modal'), /Sold by the store/);
+  assert.equal(await pc.locator('.modal >> text=Manage this phone').count(), 0, 'no admin tools for a customer');
+  await pc.click('.modal >> text=Message the store');
+  await pc.fill('input[placeholder="What should the store call you?"]', C.name);
+  await pc.fill('input[placeholder="Phone / Viber / Messenger (optional)"]', 'Viber 0917 111 2222');
+  await pc.check('.modal input[type=checkbox]');
+  await pc.click('.modal >> text=Create profile');
+  await pc.waitForSelector('.modal .composer', { timeout: 15000 });
+  await pc.fill('.modal textarea', 'Hi! Is the battery still at 90%?');
+  await pc.click('.modal button:text-is("Send")');
+  await pc.waitForSelector('.modal .bub.me >> text=Is the battery');
+  const th = await one(svc.from('threads').select('id,buyer_id,listing_id').eq('buyer_id', C.id));
+  assert.equal(th.length, 1); assert.equal(th[0].listing_id, listingId);
+  step('customer created a profile and messaged the store');
+
+  // ---- both admins get it live; admin 2 answers ----
+  await p1.waitForFunction(() => document.getElementById('msgN').textContent === '1', null, { timeout: 15000 });
+  await p2.waitForFunction(() => document.getElementById('msgN').textContent === '1', null, { timeout: 15000 });
+  step('both admins see the unread message live');
+  await p2.click('#msgBtn');
+  assert.match(await p2.textContent('.modal .chatrow'), new RegExp(C.name));
+  await p2.click('.modal .chatrow');
+  await p2.waitForSelector('.modal .bub >> text=Is the battery');
+  assert.match(await p2.textContent('.modal'), /Contact: Viber 0917 111 2222/);
+  await p2.waitForFunction(() => document.getElementById('msgN').textContent === '0', null, { timeout: 10000 });
+  await p1.waitForFunction(() => document.getElementById('msgN').textContent === '0', null, { timeout: 15000 });
+  step('one admin reading it clears the badge for the whole team');
+  await p2.fill('.modal textarea', 'Yes, 91% actually. Come by any time today.');
+  await p2.click('.modal button:text-is("Send")');
+  await p2.waitForSelector('.modal .bub.me >> text=91% actually');
+
+  // ---- the customer sees the reply live, as the store ----
+  await pc.waitForSelector('.modal .bub:not(.me) >> text=91% actually', { timeout: 15000 });
+  const seen = await pc.textContent('.modal');
+  assert(!seen.includes(A2.name) && !seen.includes(A1.name), 'the customer never sees which admin replied');
+  assert.match(seen, /Tech Terminal/);
+  const msgs = await one(svc.from('messages').select('sender_id,body').eq('thread_id', th[0].id).order('created_at'));
+  assert.deepEqual(msgs.map((m) => m.sender_id), [C.id, A2.id], 'the reply is stored against the admin, for the team\'s records');
+  step('the customer got the reply live as "Tech Terminal"');
+  // an admin reading the thread must not mark the other admins' replies as read by the customer
+  const unreadByCustomer = await one(svc.from('messages').select('read_at').eq('thread_id', th[0].id).eq('sender_id', A2.id).single());
+  assert(unreadByCustomer.read_at !== null, 'the customer has now read it');
+
+  // the customer, as themselves through the API, cannot look at admins
+  const cc = createClient(url, pub, { auth: { persistSession: false } });
+  await one(cc.auth.signInWithPassword({ email: C.email, password: pw }));
+  assert.equal((await one(cc.from('profiles').select('id').eq('id', A2.id))).length, 0, 'admin profiles are closed to customers');
+  assert.equal((await one(cc.from('admins').select('user_id'))).length, 0, 'the team list is closed to customers');
+  assert.equal((await cc.from('listings').update({ price: 1 }).eq('id', listingId).select()).data?.length ?? 0, 0, 'a customer cannot change a price');
+  step('customer cannot read admins or change stock through the API either');
+
+  // ---- team management ----
+  await p1.click('#adminBtn');
+  await p1.click('.modal .tab:text-is("Team")');
+  await p1.waitForSelector('.modal >> text=Admin Two');
+  await p1.fill('.modal input[type=email]', D.email);
+  await p1.click('.modal button:text-is("Add admin")');
+  await p1.waitForFunction(() => /Added to the team/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  assert.equal((await one(svc.from('admins').select('user_id').eq('user_id', D.id))).length, 1, 'teammate added by email');
+  await p1.fill('.modal input[type=email]', 'nobody-' + tag + '@e2e.tech-terminal.invalid');
+  await p1.click('.modal button:text-is("Add admin")');
+  await p1.waitForSelector('.modal .err >> text=signed in to the store');
+  await p1.locator('.modal .prow', { hasText: D.name }).locator('button:text-is("Remove")').click();
+  await p1.locator('.modal .prow', { hasText: D.name }).locator('button:text-is("Tap again to confirm")').click();
+  await p1.waitForFunction(() => /Removed from the team/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  assert.equal((await one(svc.from('admins').select('user_id').eq('user_id', D.id))).length, 0, 'teammate removed');
+  await p1.keyboard.press('Escape');
+  step('team: add by email works, unknown email is refused politely');
+
+  // ---- customer deletes their data ----
+  await pc.keyboard.press('Escape');
+  await pc.click('#me button');
+  await pc.click('.modal >> text=Delete my profile & data');
+  await pc.click('.modal button:text-is("Tap again to confirm")');
+  await pc.waitForFunction(() => /Sign in/.test(document.getElementById('me').textContent), null, { timeout: 15000 });
+  assert.equal((await one(svc.from('threads').select('id').eq('buyer_id', C.id))).length, 0, 'their conversation is gone');
+  assert.equal((await one(svc.from('profiles').select('id').eq('id', C.id))).length, 0, 'their profile is gone');
+  assert.equal((await one(svc.from('listings').select('id').eq('id', listingId))).length, 1, 'the stock is untouched');
+  step('customer erased their data; the stock stayed');
+
+  // ---- admin marks it sold (it leaves the board for everyone) and removes it (photo goes too) ----
+  await find(p1, model);
+  await p1.locator('.r:not(.empty)').first().click();
+  await p1.click('.modal >> text=Mark sold');
+  await p1.waitForSelector('.modal', { state: 'hidden', timeout: 10000 }).catch(() => {});
+  assert.equal((await one(svc.from('listings').select('status').eq('id', listingId).single())).status, 'sold');
+  await p1.click('#adminBtn');
+  await p1.locator('.modal .prow', { hasText: model }).click();
+  await p1.click('.modal >> text=Remove');
+  await p1.click('.modal button:text-is("Tap again to confirm")');
+  await p1.waitForFunction(() => /Phone removed/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+  assert.equal((await one(svc.from('listings').select('id').eq('id', listingId))).length, 0, 'listing deleted');
+  assert.equal((await one(svc.from('listing_photos').select('id').eq('listing_id', listingId))).length, 0, 'photo rows deleted');
+  assert.equal((await svc.storage.from('listing-photos').list(listingId)).data?.length ?? 0, 0, 'photo files deleted from storage');
+  step('sold, then removed: rows and the stored photo are gone');
+
+  assert.deepStrictEqual(errs.filter((e) => !/403|406|Failed to load resource/.test(e)), [], 'no page errors');
+  console.log('live store test passed');
+} catch (e) {
+  failed = true;
+  console.error(e);
+} finally {
+  await b.close();
+  await server.close();
+  if (listingId) { await svc.from('listings').delete().eq('id', listingId); const l = await svc.storage.from('listing-photos').list(listingId); if (l.data?.length) await svc.storage.from('listing-photos').remove(l.data.map((f) => `${listingId}/${f.name}`)); }
+  await svc.from('listings').delete().eq('model', model);
+  for (const u of [A1, A2, C, D]) if (u.id) await svc.auth.admin.deleteUser(u.id);
+  console.log('cleanup: test users removed; admins left =', (await svc.from('admins').select('user_id', { count: 'exact', head: true })).count);
+  if (failed) process.exitCode = 1;
+}

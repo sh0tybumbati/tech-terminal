@@ -1,10 +1,8 @@
-import { lsGet } from './util';
-import type { Filters, Listing, Message, ModAction, Profile, Report, Reviews, SavedSearch, Suspension, Thread } from './types';
+import type { Filters, Listing, Message, Profile, SavedSearch, Thread } from './types';
 
 export const CYCLE_MS = 8000;
-export const EXP_MS = 30 * 864e5;
 
-export const F0 = (): Filters => ({ min: '', max: '', conds: [], batt: '', unlocked: false, tested: false, photos: false, storage: '', brand: '', sort: 'new', near: '', within: '' });
+export const F0 = (): Filters => ({ min: '', max: '', conds: [], batt: '', unlocked: false, tested: false, photos: false, storage: '', brand: '', sort: 'new' });
 
 export interface PanelState { brand: string | null; page: number; t0: number; hold: number }
 
@@ -20,22 +18,16 @@ export const state = {
   myId: '',
   mode: 'connecting' as 'connecting' | 'local' | 'live',
   isAdmin: false,
+  /** My own profile, and (for admins) every customer's, by user id. */
   profiles: {} as Record<string, Profile>,
   profilesReady: false,
-  reviews: {} as Reviews,
-  hiddenIds: new Set<string>(),
-  reports: [] as Report[],
-  /** Moderator data: everyone suspended, and what moderators have done lately. */
-  suspended: [] as Suspension[],
-  modLog: [] as ModAction[],
-  /** Set when the signed-in person is suspended: the reason moderators gave. */
-  suspension: null as null | string,
+  /** The team's user ids. Only admins can read this; a customer's copy stays empty. */
+  admins: new Set<string>(),
   favs: [] as string[],
   searches: [] as SavedSearch[],
   seedMode: false,
   threads: [] as Thread[],
   messages: {} as Record<string, Message[]>,
-  blocked: new Set<string>(),
   /** Thread currently open on screen, so a new message in it does not also raise a toast. */
   viewingThread: null as string | null,
 };
@@ -46,7 +38,7 @@ export const gate = {
   pins: [] as string[],
   sp: 0,
   paused: false,
-  f: { ...F0(), near: lsGet<string>('pg-near', '') } as Filters, // the chosen area is remembered in this browser only
+  f: F0(),
   pn: [
     { brand: null, page: 0, t0: Date.now(), hold: 0 },
     { brand: null, page: 0, t0: Date.now() - 4000, hold: 0 },
@@ -64,23 +56,15 @@ export const hooks = {
   updateMsgBadge: () => {},
 };
 
-export const live = (l: Listing) => l.status !== 'sold' && !state.hiddenIds.has(l.id) && (l.demo || Date.now() - l.createdAt < EXP_MS);
+export const live = (l: Listing) => l.status !== 'sold';
 export const active = () => state.listings.filter(live);
-export const expired = (l: Listing) => l.status !== 'sold' && !l.demo && Date.now() - l.createdAt >= EXP_MS;
 export const myProfile = (): Profile | null => state.profiles[state.myId] || null;
-export const sellerName = (l: Listing) => state.profiles[l.sellerId]?.name || l.seller || 'Seller';
-export const sellerCity = (l: Listing) => l.city || state.profiles[l.sellerId]?.city || '';
 
-export function ratingOf(id: string) {
-  let s = 0, n = 0;
-  for (const rv in state.reviews) {
-    const r = state.reviews[rv]?.[id];
-    if (r) { s += r.stars; n++; }
-  }
-  return { n, avg: n ? s / n : 0 };
-}
+/** Who is looking: lets message code tell "mine" from "the other side" for customers and admins alike. */
+export const viewer = () => ({ me: state.myId, staff: state.isAdmin, admins: state.admins });
+/** Was this message written by the store (any admin)? A customer only knows their own messages from the rest. */
+export const fromStore = (m: Message) => (state.isAdmin ? state.admins.has(m.senderId) : m.senderId !== state.myId);
+/** Is this message on my side of the conversation? Admins speak for the store as a whole. */
+export const isMine = (m: Message) => (state.isAdmin ? state.admins.has(m.senderId) : m.senderId === state.myId);
 
 export const unreadTotal = () => state.threads.reduce((n, t) => n + t.unread, 0);
-/** Buyers may review a seller once that seller has actually written back in a conversation the buyer opened. */
-export const canReview = (sellerId: string) =>
-  state.mode === 'local' || state.threads.some((t) => t.buyerId === state.myId && t.sellerId === sellerId && t.sellerReplied);
