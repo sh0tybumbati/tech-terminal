@@ -107,6 +107,18 @@ try {
   await p.click('#adminBtn');
   assert.match(await p.textContent('.modal'), /45,678/, 'new phone is in the stock list');
   assert.match(await p.textContent('.modal'), /sample phones are still in the stock/, 'offers to clear the sample stock');
+  // search filters in place, keeps focus, and sort reorders
+  const total = await p.locator('.modal .prow').count();
+  await p.click('#stockQ'); await p.keyboard.type('galaxy');
+  const vis = () => p.locator('.modal .prow:visible').count();
+  assert(total > (await vis()) && (await vis()) > 0, 'stock search narrows the list');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'stockQ', 'typing keeps focus');
+  await p.fill('#stockQ', 'zzzz-nothing'); assert.equal(await vis(), 0); assert.match(await p.textContent('.modal'), /No phone matches/);
+  await p.fill('#stockQ', '');
+  await p.selectOption('.modal select[aria-label="Sort"]', 'high');
+  const first = await p.locator('.modal .prow:visible .m small').first().textContent();
+  assert.match(first, /92,000/, 'sorted by price, high first');
+  await p.selectOption('.modal select[aria-label="Sort"]', 'new');
   await p.click('.modal .tab:text-is("Team")');
   assert.match(await p.textContent('.modal'), /Who can manage the store/);
   await p.click('.modal .tab:text-is("Stock")');
