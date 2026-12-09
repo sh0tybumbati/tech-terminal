@@ -28,13 +28,15 @@ export const oauthSignIn = (provider: Provider) =>
   ok(client().auth.signInWithOAuth({ provider, options: { redirectTo: siteUrl() } }));
 export const signOut = () => ok(client().auth.signOut());
 
+// Facebook login is wired up but hidden until the Meta app can go Live (set VITE_ENABLE_FACEBOOK=1 at build time).
+const facebookOn = import.meta.env.VITE_ENABLE_FACEBOOK === '1';
 export interface Providers { google: boolean; facebook: boolean }
 let providers: Promise<Providers> | null = null;
 /** Which social logins are switched on in the Supabase project (so we only show working buttons). */
 export function enabledProviders(): Promise<Providers> {
   providers ??= fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: supabaseKey } })
     .then((r) => r.json() as Promise<{ external?: Record<string, boolean> }>)
-    .then((s) => ({ google: !!s.external?.google, facebook: !!s.external?.facebook }))
+    .then((s) => ({ google: !!s.external?.google, facebook: facebookOn && !!s.external?.facebook }))
     .catch(() => ({ google: false, facebook: false }));
   return providers;
 }

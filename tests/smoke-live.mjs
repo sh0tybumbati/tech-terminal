@@ -27,6 +27,8 @@ try {
   await p.keyboard.press('Escape');
   await p.click('#sellBtn');
   assert.match(await p.textContent('.modal h2'), /Sign in or create an account/);
+  await p.waitForSelector('.modal >> text=Continue with Google', { timeout: 10000 }); // appears once the provider lookup resolves
+  assert.equal(await p.locator('.modal >> text=Continue with Facebook').count(), 0, 'Facebook stays hidden until VITE_ENABLE_FACEBOOK=1');
   assert(await p.locator('.modal >> text=Email code').count(), 'email-code option');
   await p.click('.modal >> text=Password');
   assert(await p.locator('.modal input[type=password]').count(), 'password option');

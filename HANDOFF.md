@@ -72,10 +72,11 @@ Stack: **Supabase** – project `tech-terminal`, ref `ezrkkjfnoimjvqhbakix`, reg
   localStorage demo (`npm run build:demo`, used by the demo smoke test).
 
 **Needs you:**
-1. **Google login** – Google Cloud Console → OAuth consent screen (External; email, profile, openid) → Credentials →
+1. **Google login** (DONE, enabled and live) – Google Cloud Console → OAuth consent screen (External; email, profile, openid) → Credentials →
    OAuth client ID (Web). Authorized redirect URI: `https://ezrkkjfnoimjvqhbakix.supabase.co/auth/v1/callback`.
    Paste Client ID + Secret in Supabase dashboard → Authentication → Providers → Google → enable.
-2. **Meta / Facebook login** – developers.facebook.com → create an app with Facebook Login → Facebook Login → Settings →
+2. **Meta / Facebook login** (PARKED: Meta would not verify the business, so the app can't go Live. The provider is enabled in Supabase and the code is wired, but the button is hidden; build with `VITE_ENABLE_FACEBOOK=1` to show it, e.g. once the app is Live or for testers only.)
+   Original steps: – developers.facebook.com → create an app with Facebook Login → Facebook Login → Settings →
    Valid OAuth Redirect URI: the same callback URL above. Paste App ID + Secret in Authentication → Providers →
    Facebook. To let the public use it, switch the app to Live (needs a privacy-policy URL and a data-deletion
    instruction/URL; the in-app "Delete my profile & data" can back that). Instagram is not a Supabase provider.
