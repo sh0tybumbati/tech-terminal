@@ -139,3 +139,7 @@ Payments (GCash/Maya/PayMongo – needs a business account + legal review), IMEI
 - Auto-cycling pauses while any modal is open or the pointer is over the board (by design).
 - Store stock does not expire; sold phones leave the board but stay in Manage store → Stock until removed.
 - The terminal background is a hand-built SVG scene (`.terminal` in index.html), not a photo; it drifts slightly on scroll.
+
+
+## Background photo
+`public/terminal.webp` is a 1941 photo of the Washington National Airport terminal (Library of Congress, FSA/OWI collection, public domain, no credit required; via Wikimedia Commons "Terminal waiting room Washington National Airport 1941 LOC fsa.8a36209.jpg"). It was cropped, tinted blue and compressed. The page blurs it with `.tblur` (backdrop-filter, in `src/styles.css`); change the blur strength or the dark wash there. To swap the photo, replace the file (keep it under about 150 KB).
