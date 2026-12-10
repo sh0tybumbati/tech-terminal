@@ -1,6 +1,6 @@
 # Backlog
 
-List 1 is finished (everything below the v2 list, ticked). **List v2 is the next set of work, in suggested order.**
+List 1 and list v2 are finished. **List v3 (below v2) is the next set of work, in suggested order.**
 
 ## List v2 (proposed 2026-12-09)
 
@@ -30,6 +30,52 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 
 ### Needs the owner's input or accounts
 - Resend key (pass emails, V13), store details (V14, V15), secret key as a repo secret (V1), clearing the sample stock.
+
+---
+
+## List v3 (proposed 2026-12-11)
+
+Size: S = under an hour, M = a few hours, L = a day or more. "Owner" = needs something from the store owner.
+
+### Security and trust (do first)
+- [ ] V19 (S) Admin idle sign-out: an admin session that has had no use for 30 minutes goes back to customer rights and asks for the code or password again. Stops a shared or lost phone from running the store.
+- [ ] V20 (M) Lost-phone recovery for two-step sign-in: owner can reset a staff member's authenticator from the Team tab (owner-only function that removes the factor and logs it); one-time recovery codes for owners. Today the fix is a manual SQL step.
+- [ ] V21 (M) Restore drill: `tools/restore.mjs` that reads a backup archive into an empty Supabase project, plus a monthly CI job that restores the newest backup into a throw-away schema and compares row counts. A backup that was never restored is a hope, not a backup.
+- [ ] V22 (M) Abuse limits in the database: at most N messages a minute and M new conversations a day per customer, visit requests once per phone per day, profile and search caps. Stops chat floods and storage filling.
+- [ ] V23 (S) Retention: chats and visit requests older than 12 months, and passes 3 years after they expire, are deleted or made anonymous by a scheduled job; text in the Privacy notice. (Owner: choose the periods.)
+- [ ] V24 (S) Security headers that GitHub Pages cannot send are covered by the page's CSP meta tag today; add Subresource Integrity-style checks to CI (fail if a new external host appears in the built page) and a weekly `npm audit` + Dependabot grouping report in the Actions summary.
+
+### Customers: finding and choosing a phone
+- [ ] V25 (M) Installable app: service worker that caches the app shell and the last board, an "Add to home screen" prompt after the second visit, and a calm offline screen. Most customers are on phones with weak data.
+- [ ] V26 (M) Real specs on each phone (screen, camera, RAM, 5G, SIM type, charger) filled from the catalog by model; shown on the phone's page and in Compare. Today Compare only has what the store typed.
+- [ ] V27 (M) Better filters: a price slider with the cheapest and dearest on it, "battery 85%+" quick chips, storage and condition counts next to each choice ("Grade A (12)"), and sort by battery health.
+- [ ] V28 (S) Recently viewed and "Similar phones" (same model family or price band) under each phone's page; the last 6 viewed on the home board.
+- [ ] V29 (M) "Notify me" for a wanted model without a saved search: a customer taps "Tell me when a 128 GB iPhone 13 comes in" on an empty search result. Uses the V13 alert job.
+- [ ] V30 (M) Reserve request button: a customer asks to reserve a phone (name, time to come); the team approves in one tap, which puts the hold on and answers in the chat. Replaces typing back and forth.
+- [ ] V31 (M) Photos in chat: a customer can send a picture (their old phone for a trade-in, a problem with a phone they bought); the team can send extra photos of a phone. Uses the same WebP step as V8; storage bucket with private access.
+- [ ] V32 (L) Trade-in request: "Sell us your phone" form (model, condition, photos) that arrives as a chat with an offer button. (Owner: what the store buys and how it prices it.)
+- [ ] V33 (S) Warranty pass as a file: "Save as PDF" and "Add to home screen" on a pass, with its QR, so the pass still opens with no signal.
+- [ ] V34 (M) Verified-buyer reviews: after a pass has existed 14 days the buyer can leave a short rating; the store page shows the average and a few comments. Only pass holders can write one. (Owner: yes or no, and moderation.)
+
+### Admins: running the shop
+- [ ] V35 (M) Home screen for admins: today's numbers on one page: unread messages, holds that end today, visits booked today, passes that end in 30 days, phones with no photo, phones that have not moved in 60 days (with a "lower the price" shortcut).
+- [ ] V36 (S) Quick price change in Stock: tap a price, type, Enter. Plus "lower the selected by 5% / 10% / ₱500" for bulk. Both log who changed what and offer Undo.
+- [ ] V37 (M) Void or return a pass: a sale can be cancelled or refunded with a reason; the pass shows as void on its page and in verification, the phone goes back on sale, and the sales report subtracts it. Today a mistaken sale cannot be undone cleanly.
+- [ ] V38 (M) Chat tools: assign a conversation to a team member, private team notes in a thread, fill-in words in quick replies (`{name}`, `{model}`, `{price}`), search across all messages, and "snooze until tomorrow".
+- [ ] V39 (M) Customer card in chat: who they are, phones they saved, passes they hold and any open claim, next to the thread. Answers "did this person buy from us before?" at a glance.
+- [ ] V40 (M) Fast intake: scan the box barcode or IMEI with the camera (BarcodeDetector where the browser has it) to fill IMEI and look up the model; a CSV import for stock that is already in a spreadsheet.
+- [ ] V41 (M) Stock count mode: scan each shelf label's QR to tick the phone as present; the end of the count lists what is missing or not on the board.
+- [ ] V42 (S) Keyboard shortcuts for desktop use (`/` search, `n` new phone, `m` messages, `?` help) and a first-run checklist for a new owner: store details, first phone, email key, second-step sign-in, backup secret.
+- [ ] V43 (M) Receipt or sales invoice from a sale, as a printable page with the store's name, address, item, IMEI and price. (Owner: what the tax rules need; legal review.)
+
+### Look and feel
+- [ ] V44 (S) Respect `prefers-reduced-motion` everywhere (the split-flap board has one rule today; check every animation, the lightbox and the compare tray) and add a plain-list view toggle for people who find the flap board hard to read.
+- [ ] V45 (M) Dark and high-contrast themes that follow the system setting, with the tile colours checked for contrast in each.
+- [ ] V46 (S) Loading and empty states: skeleton rows while the board loads, a friendly message when a search finds nothing (with "save this search" and "notify me" buttons), and clear offline and "store is paused" messages.
+- [ ] V47 (S) Taglish check by a native speaker of every new string since V16 (alerts, photos, roles, two-step) and a language choice that is remembered per account.
+
+### Needs the owner (carried over)
+- Resend key and a sending domain (pass and alert emails), store details, clear the sample stock, read the Taglish wording, legal review of Terms and Privacy, save the backup passphrase in a password manager, choose retention periods (V23).
 
 ---
 
