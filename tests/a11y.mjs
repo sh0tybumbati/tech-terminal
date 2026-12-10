@@ -35,7 +35,7 @@ try {
   await p.click('#me button'); await scan('account', '#modal'); await p.keyboard.press('Escape');
   await p.click('#fBtn'); await scan('filters', '#modal'); await p.keyboard.press('Escape');
   await p.click('#favBtn'); await scan('saved phones', '#modal'); await p.keyboard.press('Escape');
-  for (const k of ['terms', 'privacy', 'safety']) { await p.click(`[data-i="${k}"]`); await scan('info: ' + k, '#modal'); await p.keyboard.press('Escape'); }
+  for (const k of ['terms', 'privacy', 'safety', 'checks']) { await p.click(`[data-i="${k}"]`); await scan('info: ' + k, '#modal'); await p.keyboard.press('Escape'); }
   await p.click('#roleBtn'); await p.waitForTimeout(300);
   await p.click('#msgBtn'); await scan('inbox (admin)', '#modal'); await p.click('.modal .chatrow'); await scan('chat (admin, quick replies)', '#modal'); await p.keyboard.press('Escape');
   await p.click('#adminBtn'); await p.waitForTimeout(700); await scan('manage store: stock', '#modal');

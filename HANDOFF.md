@@ -141,9 +141,11 @@ Payments (GCash/Maya/PayMongo – needs a business account + legal review), IMEI
 - The terminal background is a hand-built SVG scene (`.terminal` in index.html), not a photo; it drifts slightly on scroll.
 
 
-## Background photo
-`public/terminal.webp` is "Nearly empty international departures area at PEK amid the COVID-19 pandemic" from Wikimedia Commons, released CC0 (no credit required). It was resized to 1900 px, lightly brightened and compressed (about 215 KB). The page blurs it with `.tblur` (backdrop-filter, in `src/styles.css`); change the blur strength or the dark blue wash there. To swap the photo, replace the file and keep it under about 250 KB.
-
+## Look: the test chamber
+The design language is Portal 2's test chambers crossed with isometric illustration: white panels on an isometric grid, black line-work, orange for the one action to press, deep navy for the machinery. Palette: black `#000000`, white `#FFFFFF`, orange `#FF9505`, navy `#003152`, steel blue `#336699` (tokens `--amber`, `--navy`, `--steel` in `src/styles.css`). Orange is only ever a fill (with black text) or a shape, never text on white (it fails contrast).
+- The theme sits in the last block of `src/styles.css` ("TEST CHAMBER THEME") and overrides the older dark-glass rules; controls have a 2 px navy outline and a hard shadow that falls down and to the right and closes when pressed.
+- `src/iso.ts` draws the illustrations as SVG strings: `isoScene` / `heroScene` (numbered phones beside the page heading), `emptyPhone` ("no photos yet") and `explodedPhone` (the "How we check a phone" page, with callouts from `CHECKS`). To add a phone or change a colour, edit the scene lists there.
+- Content to confirm with the store: the "How we check a phone" page says a phone tagged Tested has been through each listed check.
 
 ## Removing phones
 Remove is a soft delete (`listings.removed_at`). Customers and visitors cannot read removed rows (RLS); admins can, and see them under Manage store → Removed for 30 days. `purge_removed()` deletes them for good (the page then deletes the stored photos); opening the Removed tab purges anything older than 30 days. Customers poll the stock every 60 s and on tab focus because a hidden row sends them no live event.

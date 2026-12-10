@@ -13,6 +13,7 @@ import { openInbox } from './views/chat';
 import { mountIcons } from './icons';
 import { openFilters } from './views/filters';
 import { fromQuery } from './urlstate';
+import { heroScene } from './iso';
 import { openAdmin } from './views/admin';
 import { openSell } from './views/sell';
 
@@ -42,6 +43,8 @@ $('favBtn').onclick = openFavs;
 $('msgBtn').onclick = () => requireUser(() => openInbox());
 $('fBtn').onclick = openFilters;
 $('sellBtn').onclick = () => { if (state.isAdmin) openSell(); };
+
+$('introArt').innerHTML = heroScene();
 
 // offline banner
 const offline = () => { $('offline').hidden = navigator.onLine; };

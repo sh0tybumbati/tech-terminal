@@ -1,3 +1,4 @@
+import { emptyPhone } from './iso';
 import { $, el, mount, type Kid } from './util';
 import { icon } from './icons';
 
@@ -95,7 +96,7 @@ export function confirmBtn(label: string, cls: string, fn: () => Promise<void>) 
 }
 
 export function phoneArt() {
-  const d = el('div', { style: 'color:#b4bdd6;text-align:center' });
-  d.innerHTML = '<svg width="84" height="120" viewBox="0 0 84 120" fill="none" stroke="currentColor" stroke-width="3"><rect x="10" y="4" width="64" height="112" rx="12"/><circle cx="42" cy="104" r="4"/><rect x="32" y="12" width="20" height="4" rx="2" fill="currentColor"/></svg><div style="font-size:12px;margin-top:6px;color:#586079">No photos yet</div>';
+  const d = el('div', { style: 'text-align:center;width:100%;max-width:230px;margin:0 auto' });
+  d.innerHTML = emptyPhone() + '<div style="font-size:12.5px;margin-top:4px;color:#336699;font-weight:600">No photos yet</div>';
   return d;
 }

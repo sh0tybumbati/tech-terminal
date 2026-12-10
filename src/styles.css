@@ -1,23 +1,22 @@
 /* ===== tokens ===== */
 :root{
   --bg:#f5f6fa;--card:#fff;--text:#161b2e;--ink:#0e1222;--mut:#586079;--line:#e7eaf3;--line2:#d6dbe9;
-  --brand:#1b3580;--brand2:#3156c9;--brand-soft:#eaf0ff;--amber:#e8a83a;--amber-soft:#fff3d9;--ok:#1f9d57;--bad:#d63b2b;
-  --case:#262a31;--case2:#1b1e24;--dark:#0e0f12;--panel:#1b3580;--dim:#b9c5ea;
+  --brand:#003152;--brand2:#336699;--brand-soft:#e6eef6;--amber:#FF9505;--amber-soft:#fff1de;--navy:#003152;--steel:#336699;--ok:#1f9d57;--bad:#d63b2b;
+  --case:#262a31;--case2:#1b1e24;--dark:#0e0f12;--panel:#003152;--dim:#9fc0df;
   --r:14px;--r-lg:20px;
   --sh-sm:0 1px 2px #10183012,0 1px 1px #1018300a;
   --sh:0 1px 2px #10183014,0 10px 28px -14px #10183050;
   --sh-lg:0 28px 70px -22px #0a102a99,0 2px 8px #0a102a24;
-  --ring:0 0 0 3px #3156c92e;
-  --glass:#ffffff12;--glass2:#ffffff1f;--gline:#ffffff30;--on:#f1f4fc;--on-mut:#aab4d0;
+  --ring:0 0 0 3px #3366992e;
+  --glass:#fff;--glass2:#fff4e3;--gline:#003152;--on:#002238;--on-mut:#336699;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;color:var(--on);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;background:#060813;min-height:100vh}
-/* the concourse behind everything: a blurred airport terminal the sign hangs in */
-.terminal{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:#060813}
-.tphoto{position:absolute;left:0;right:0;top:-6vh;height:112vh;background:#060813 url(/terminal.webp) center 35%/cover no-repeat;transform:translate3d(0,calc(var(--py,0)*-1px),0);will-change:transform}
-/* the blur sits on top of the photo (so the sharp plane never shows), then a dark blue wash keeps the glass text legible */
-.tblur{position:absolute;inset:0;backdrop-filter:blur(9px) saturate(1.1);-webkit-backdrop-filter:blur(9px) saturate(1.1);background:linear-gradient(180deg,#0a1230a8 0%,#0a123070 38%,#0a1230c0 100%)}
+body{margin:0;color:var(--on);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;background:#fff;min-height:100vh}
+/* the ground behind everything (see the chamber theme at the end of this file) */
+.terminal{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.tphoto{position:absolute;left:0;right:0;top:-6vh;height:112vh;will-change:transform}
+.tblur{position:absolute;inset:0}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--brand2);outline-offset:2px}
 .ic{display:block;flex:none}
@@ -368,3 +367,93 @@ header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--
 #toast.act{pointer-events:auto}
 #toast .tbtn{margin-left:6px;border:0;background:transparent;color:var(--amber);font-weight:700;cursor:pointer;padding:4px 8px;border-radius:8px}
 #toast .tbtn:hover{background:#ffffff1f}
+
+/* =====================================================================
+   TEST CHAMBER THEME
+   White panels on an isometric grid, black line-work, orange for the one thing to press,
+   deep navy for the machinery. Light from the upper left, so hard shadows fall down and to the right.
+   ===================================================================== */
+:root{--k:#000;--ink-line:#003152;--sh-iso:3px 3px 0 var(--navy);--sh-iso-lg:6px 6px 0 var(--navy)}
+/* the ground: an isometric grid (30° lines) that drifts a little as you scroll */
+.terminal{background:#fff}
+.tphoto{background:
+  repeating-linear-gradient(30deg,transparent 0 33px,#33669940 33px 34px),
+  repeating-linear-gradient(-30deg,transparent 0 33px,#33669940 33px 34px),#fff;
+  background-position:0 0,0 0;transform:translate3d(0,calc(var(--py,0)*-1px),0)}
+.tblur{background:linear-gradient(180deg,#ffffff00 0%,#ffffff00 60%,#ffffffc0 100%);backdrop-filter:none;-webkit-backdrop-filter:none}
+/* header: a white wall panel with a seam */
+header.top{background:#fffffff7;border-bottom:2px solid var(--navy);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.brand{color:var(--navy)}
+.wm b{color:var(--navy);text-transform:none}
+.wm b span{color:var(--steel)}
+.wm small{color:var(--steel)}
+.intro h1{color:var(--navy)}
+.eyebrow{color:var(--steel)}
+.eyebrow i{background:var(--amber);box-shadow:0 0 0 3px #ff950533}
+.pill{background:#fff;border:1.5px solid var(--navy);color:var(--navy)}
+.pill i{background:#8aa3bb}
+.pill.demo i{background:var(--amber)}
+/* controls are small physical consoles: outlined, with a hard shadow that closes when pressed */
+.ibtn,.who,.search,.selwrap,.ctl,.chip,.fchip{background:#fff;border:2px solid var(--navy);color:var(--navy);box-shadow:var(--sh-iso);backdrop-filter:none;-webkit-backdrop-filter:none;transition:transform .08s,box-shadow .08s,background .15s,border-color .15s}
+.ibtn,.who{border-radius:10px}.who{border-radius:99px}
+.search,.selwrap,.ctl{border-radius:10px}
+.fchip{box-shadow:2px 2px 0 var(--navy)}
+.ibtn:hover,.who:hover,.ctl:hover,.chip:hover,.fchip:hover{border-color:var(--navy);background:var(--glass2);transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--navy)}
+.ibtn:active,.who:active,.ctl:active,.chip:active,.fchip:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--navy)}
+.search{color:var(--steel)}.search:focus-within{border-color:var(--navy);box-shadow:var(--sh-iso),0 0 0 3px #ff950566}
+.search input{color:var(--navy)}.search input::placeholder{color:#6d8bab}
+.search kbd{color:var(--steel);border-color:#9fb6cc;background:#f3f7fb}
+.selwrap select{color:var(--navy)}
+.selwrap.on,.ctl.on{background:#fff1de;border-color:var(--navy)}
+.ctl{color:var(--navy)}.ctl b{background:var(--amber);color:#000}
+.chip{color:var(--navy)}.chip small{color:var(--steel)}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:var(--sh-iso)}.chip.on small{color:#bcd3ea}
+.chip.live:before{background:var(--amber);box-shadow:0 0 0 3px #ff950533}
+.fchip{color:var(--navy)}.fchip:after{color:var(--steel)}
+.fchip.loc{background:#e6eef6;border-color:var(--navy);color:var(--navy)}
+.fchip.save{background:var(--amber);border-color:var(--navy);color:#000}
+.hint{color:var(--steel);text-shadow:none}
+.bdg{box-shadow:0 0 0 2px #fff;color:#000}.ibtn.has .bdg{color:#000}
+/* buttons: orange is the one action; everything else is white or navy */
+.btn{background:var(--amber);color:#000;border:2px solid var(--navy);border-radius:10px;box-shadow:var(--sh-iso);transition:transform .08s,box-shadow .08s,background .15s}
+.btn:hover{filter:none;background:#ffa526;transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--navy)}
+.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--navy)}
+.btn:disabled{opacity:.55;box-shadow:none;transform:none}
+.btn.sec{background:#e6eef6;color:var(--navy);box-shadow:var(--sh-iso)}.btn.sec:hover{background:#d7e5f2}
+.btn.ghost{background:#fff;border:2px solid var(--navy);color:var(--navy);font-weight:600}.btn.ghost:hover{border-color:var(--navy)}
+.btn.danger{background:var(--bad);color:#fff}
+header .btn.ghost{background:#fff;border-color:var(--navy);color:var(--navy)}header .btn.ghost:hover{border-color:var(--navy)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+/* dialogs: a panel bolted to the wall */
+.back{background:#00315299;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.modal{border:2px solid var(--navy);box-shadow:var(--sh-iso-lg),0 30px 60px -20px #00152a99}
+.mx{background:#e6eef6;color:var(--navy);border:2px solid var(--navy);box-shadow:2px 2px 0 var(--navy)}.mx:hover{background:var(--amber);color:#000}
+.tabs{background:#e6eef6;border:2px solid var(--navy)}
+.tab.on{background:var(--navy);color:#fff;box-shadow:none}
+.linkbtn{color:var(--steel)}
+.note{background:#fff1de;color:#4a3000;border:1.5px solid var(--amber)}
+input:focus,select:focus,textarea:focus{border-color:var(--navy);box-shadow:0 0 0 3px #ff950566}
+input,select,textarea{border:2px solid #9fb6cc;border-radius:10px}
+/* the sign: black case, navy glass, orange characters */
+.board{background:#05080c;border-radius:14px;box-shadow:12px 12px 0 #00315233,0 0 0 2px #000,0 0 0 4px #fff,0 0 0 6px var(--navy)}
+.plat{background:#000}
+.plat .bar{background:var(--amber)}
+.rods i{background:linear-gradient(90deg,#8aa3bb,#5d7790 55%,#3c5266)}
+.rods i:before{background:linear-gradient(#27455f,#0c2236)}
+.rods i:after{background:#05080c}
+.pprog{background:#00000040}
+.foot{color:#ffc474}
+/* toast, notices, footer */
+#toast{background:var(--navy);border:2px solid #000;box-shadow:var(--sh-iso)}
+.notice{background:#fff;border:2px solid var(--navy);color:var(--navy);box-shadow:var(--sh-iso);backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:12px}
+.notice .nt b{color:var(--navy)}.notice .nt{color:var(--navy)}.notice .linkbtn{color:var(--steel)}
+footer{background:#ffffffeb;border-top:2px solid var(--navy);color:var(--steel);text-shadow:none;margin-top:40px}
+footer .linkbtn{color:var(--navy);font-weight:600}footer .linkbtn:hover{color:#000}
+#offline{background:var(--navy)}
+
+/* the heading row carries a small isometric scene on its right */
+.intro{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.introart{flex:none;width:min(300px,36vw);margin:-4px 10px -26px 0;pointer-events:none}
+.introart svg{display:block;width:100%;height:auto}
+@media(max-width:800px){.introart{display:none}.intro{min-height:0}}
+.explode{margin:8px -6px 4px}.explode svg{display:block;width:100%;height:auto}
