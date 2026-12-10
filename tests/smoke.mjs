@@ -208,6 +208,40 @@ try {
   assert.equal(await p.getAttribute('.modal a:text-is("Open in maps")', 'href'), 'https://maps.example/tt');
   await p.keyboard.press('Escape');
   await p.click('#sellBtn');
+  // photos: choose two big pictures, they shrink to WebP; reorder; crop to a square; the first one is the cover
+  const shots = [];
+  for (const colour of ['#d33', '#36c']) {
+    const url = await p.evaluate((c) => { const k = document.createElement('canvas'); k.width = 3200; k.height = 2400; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 3200, 2400); return k.toDataURL('image/png'); }, colour);
+    shots.push({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') });
+  }
+  await p.setInputFiles('.modal input[type=file]:not([capture])', shots);
+  await p.waitForFunction(() => document.querySelectorAll('.modal .thumb').length === 2);
+  const info = () => p.evaluate(() => [...document.querySelectorAll('.modal .thumb img')].map((i) => ({ src: i.src.slice(0, 20), w: i.naturalWidth, h: i.naturalHeight })));
+  let ph = await info();
+  assert.equal(ph[0].src, 'data:image/webp;base', 'photos are stored as WebP');
+  assert.ok(ph[0].w <= 800 && ph[0].w >= 700 && ph[0].h === 600, 'a 3200x2400 picture is shrunk to 800 px in the demo, not stretched: ' + JSON.stringify(ph[0]));
+  assert.equal(await p.locator('.modal .thumb.cover').count(), 1, 'one cover');
+  const firstShot = await p.getAttribute('.modal .thumb:nth-child(1) img', 'src');
+  await p.click('.modal button[aria-label="Move photo 1 later"]');
+  assert.notEqual(await p.getAttribute('.modal .thumb:nth-child(1) img', 'src'), firstShot, 'moving photo 1 later changes the cover');
+  assert.equal(await p.getAttribute('.modal .thumb:nth-child(2) img', 'src'), firstShot);
+  assert.equal(await p.locator('.modal button[aria-label="Move photo 1 earlier"]').isDisabled(), true, 'the first photo cannot move earlier');
+  await p.click('.modal button[aria-label="Crop or turn photo 2"]');
+  await p.waitForSelector('.modal .pedit .pcanvas');
+  await p.click('.modal .pedit button:text-is("Square")');
+  await p.click('.modal .pedit button:text-is("Use this crop")');
+  await p.waitForFunction(() => document.querySelector('.modal .pedit').hidden);
+  ph = await info();
+  assert.equal(ph[1].w, ph[1].h, 'the cropped photo is square: ' + JSON.stringify(ph[1]));
+  assert.equal(ph[0].h, 600, 'the other photo is untouched');
+  await p.click('.modal button[aria-label="Crop or turn photo 1"]');
+  await p.click('.modal .pedit button:text-is("↻ Turn")');
+  await p.click('.modal .pedit button:text-is("Use this crop")');
+  await p.waitForTimeout(200);
+  ph = await info();
+  assert.ok(ph[0].h > ph[0].w, 'turning a wide photo makes it tall: ' + JSON.stringify(ph[0]));
+  await p.click('.modal button[aria-label="Remove photo 2"]');
+  assert.equal(await p.locator('.modal .thumb').count(), 1);
   await p.fill('input[placeholder="e.g. 32000"]', '45678');
   await p.click('text=Add to the board');
   await p.waitForTimeout(1200);

@@ -1,4 +1,5 @@
 // Live data layer on Supabase: the store's stock is public; customers' private data and the admins' writes need sign-in.
+import { photoExt } from '../photo';
 import type { Session } from '@supabase/supabase-js';
 import type { Backend, Listing, PrivateInfo, Profile, ShopInfo, TeamMember } from '../types';
 import { cleanShop, emptyShop } from '../shop';
@@ -243,8 +244,9 @@ export const supabaseBackend: Backend = {
     for (const src of imgs) {
       if (src.startsWith('data:')) {
         const blob = await (await fetch(src)).blob();
-        const path = `${listingId}/${crypto.randomUUID()}.jpg`;
-        const up = await db().storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+        const type = ['image/webp', 'image/png'].includes(blob.type) ? blob.type : 'image/jpeg';
+        const path = `${listingId}/${crypto.randomUUID()}.${photoExt(type)}`;
+        const up = await db().storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: type, cacheControl: '31536000' });
         if (up.error) throw new Error(friendlyError(up.error.message));
         keep.push(path);
       } else {

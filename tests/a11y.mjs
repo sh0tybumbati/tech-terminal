@@ -55,6 +55,12 @@ try {
   await p.click('.modal button:text-is("Sell and issue pass")'); await p.waitForSelector('.modal .pass'); await scan('warranty pass', '#modal');
   await p.keyboard.press('Escape');
   await p.click('#sellBtn'); await scan('add a phone', '#modal');
+  const png = Buffer.from(await p.evaluate(() => { const k = document.createElement('canvas'); k.width = 600; k.height = 400; const g = k.getContext('2d'); g.fillStyle = '#36c'; g.fillRect(0, 0, 600, 400); return k.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await p.setInputFiles('.modal input[type=file]:not([capture])', [{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.png', mimeType: 'image/png', buffer: png }]);
+  await p.waitForFunction(() => document.querySelectorAll('.modal .thumb').length === 2);
+  await scan('add a phone with photos', '#modal');
+  await p.click('.modal button[aria-label="Crop or turn photo 1"]'); await p.waitForSelector('.modal .pedit .pcanvas');
+  await scan('photo crop tool', '#modal');
   await p.keyboard.press('Escape');
   await p.click('#visitLink'); await p.click('.modal button:text-is("Edit store details")'); await scan('store details editor', '#modal');
   await p.keyboard.press('Escape');

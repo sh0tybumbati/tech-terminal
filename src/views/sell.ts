@@ -5,28 +5,7 @@ import { el, num, toast } from '../util';
 import { backend } from '../backend';
 import { checkImei, imeiDigits } from '../imei';
 import { closeModal, show } from '../modal';
-
-/** Downscale a photo to ~640px JPEG (≤ ~90 KB where possible) so it stays small. */
-function shrink(file: File): Promise<string> {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const im = new Image();
-      im.onload = () => {
-        const M = 640, s = Math.min(1, M / Math.max(im.width, im.height)), c = document.createElement('canvas');
-        c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
-        c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height);
-        let q = 0.74, d = c.toDataURL('image/jpeg', q);
-        while (d.length > 90000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
-        res(d);
-      };
-      im.onerror = rej;
-      im.src = r.result as string;
-    };
-    r.onerror = rej;
-    r.readAsDataURL(file);
-  });
-}
+import { ASPECTS, MAX_PHOTOS, encode, loadImage, moveItem, photoLimits, prepare, render } from '../photo';
 
 /** Add or edit a phone. `template` pre-fills a NEW phone from an existing one ("Add similar"): everything but photos, IMEI and the sale state. */
 export function openSell(existing?: Listing, template?: Listing) {
@@ -54,20 +33,68 @@ export function openSell(existing?: Listing, template?: Listing) {
   };
   const err = el('div', { class: 'err' }), prev = el('div', { class: 'preview' });
   let imgs: string[] = [], imgsChanged = false;
-  const thumbs = el('div', { class: 'thumbs' }), file = el('input', { type: 'file', accept: 'image/*', multiple: 'true', style: 'display:none' });
+  const live = state.mode === 'live', lim = photoLimits(live);
+  const thumbs = el('div', { class: 'thumbs' }), editor = el('div', { class: 'pedit', hidden: 'true' });
+  const file = el('input', { type: 'file', accept: 'image/*', multiple: 'true', style: 'display:none', 'aria-label': 'Choose photos' });
+  const cam = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none', 'aria-label': 'Take a photo' });
+  const mv = (b: HTMLButtonElement, off: boolean) => { b.disabled = off; return b; };
   const paintThumbs = () => {
     thumbs.textContent = '';
-    imgs.forEach((s, i) => thumbs.append(el('div', { class: 'thumb' }, el('img', { src: s, alt: '' }), el('button', { 'aria-label': 'Remove photo', onclick: () => { imgs.splice(i, 1); imgsChanged = true; paintThumbs(); } }, '×'))));
+    imgs.forEach((s, i) => thumbs.append(el('div', { class: 'thumb' + (i === 0 ? ' cover' : '') },
+      el('img', { src: s, alt: 'Photo ' + (i + 1) }),
+      i === 0 ? el('span', { class: 'cv' }, 'Cover') : null,
+      el('button', { class: 'x', 'aria-label': 'Remove photo ' + (i + 1), onclick: () => { imgs.splice(i, 1); imgsChanged = true; closeEditor(); paintThumbs(); } }, '×'),
+      el('div', { class: 'tb' },
+        mv(el('button', { type: 'button', 'aria-label': 'Move photo ' + (i + 1) + ' earlier', onclick: () => { imgs = moveItem(imgs, i, i - 1); imgsChanged = true; closeEditor(); paintThumbs(); } }, '◀'), i === 0),
+        el('button', { type: 'button', 'aria-label': 'Crop or turn photo ' + (i + 1), onclick: () => { void openEditor(i); } }, '✎'),
+        mv(el('button', { type: 'button', 'aria-label': 'Move photo ' + (i + 1) + ' later', onclick: () => { imgs = moveItem(imgs, i, i + 1); imgsChanged = true; closeEditor(); paintThumbs(); } }, '▶'), i === imgs.length - 1)))));
+    if (imgs.length > 1) thumbs.append(el('div', { class: 'hint', style: 'flex-basis:100%;margin:0' }, 'The first photo is the cover on the phone’s page.'));
   };
-  file.onchange = async () => {
-    for (const fl of Array.from(file.files ?? [])) {
-      if (imgs.length >= 3) { toast('Up to 3 photos per listing.'); break; }
-      try { imgs.push(await shrink(fl)); imgsChanged = true; } catch { toast('Couldn’t read that image.'); }
+  const take = async (list: FileList | null) => {
+    for (const fl of Array.from(list ?? [])) {
+      if (imgs.length >= MAX_PHOTOS) { toast('Up to ' + MAX_PHOTOS + ' photos per listing.'); break; }
+      try { imgs.push(await prepare(fl, live)); imgsChanged = true; } catch { toast('Couldn’t read that image.'); }
     }
-    file.value = '';
     paintThumbs();
   };
-  const drop = el('div', { class: 'drop', tabindex: '0', role: 'button', onclick: () => file.click(), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') file.click(); } }, '📷  Add up to 3 photos', el('div', { style: 'font-size:12px' }, 'Front, back and the battery-health screen'));
+  file.onchange = async () => { await take(file.files); file.value = ''; };
+  cam.onchange = async () => { await take(cam.files); cam.value = ''; };
+
+  // The crop and turn tool opens under the photos. Drag the picture to move it; the slider zooms.
+  function closeEditor() { editor.hidden = true; editor.textContent = ''; }
+  async function openEditor(i: number) {
+    let im: HTMLImageElement;
+    try { im = await loadImage(imgs[i]); } catch { toast('Couldn’t open that photo to edit it.'); return; }
+    const st = { turns: 0, ratio: null as number | null, zoom: 1, cx: 0.5, cy: 0.5 };
+    const view = document.createElement('canvas'); view.className = 'pcanvas'; view.setAttribute('aria-label', 'Photo preview. Drag to move the picture.');
+    const zoom = el('input', { type: 'range', min: '1', max: '4', step: '0.05', value: '1', 'aria-label': 'Zoom' });
+    const paint = () => {
+      const c = render(im, { ...st, edge: 480 });
+      view.width = c.width; view.height = c.height; view.getContext('2d')!.drawImage(c, 0, 0);
+    };
+    const aspectBtns = ASPECTS.map((a) => el('button', { type: 'button', class: 'btn sm ' + (a.ratio === st.ratio ? 'sec' : 'ghost'), 'aria-pressed': String(a.ratio === st.ratio), onclick: () => { st.ratio = a.ratio; st.cx = st.cy = 0.5; aspectBtns.forEach((b, k) => { const on = ASPECTS[k].ratio === st.ratio; b.className = 'btn sm ' + (on ? 'sec' : 'ghost'); b.setAttribute('aria-pressed', String(on)); }); paint(); } }, a.label));
+    zoom.oninput = () => { st.zoom = +zoom.value; paint(); };
+    let drag: { x: number; y: number; cx: number; cy: number } | null = null;
+    view.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY, cx: st.cx, cy: st.cy }; view.setPointerCapture(e.pointerId); };
+    view.onpointermove = (e) => {
+      if (!drag) return;
+      const k = 1 / Math.max(1, st.zoom), r = view.getBoundingClientRect();
+      st.cx = drag.cx - ((e.clientX - drag.x) / r.width) * k; st.cy = drag.cy - ((e.clientY - drag.y) / r.height) * k; paint();
+    };
+    view.onpointerup = view.onpointercancel = () => { drag = null; };
+    const turn = el('button', { type: 'button', class: 'btn sm ghost', onclick: () => { st.turns += 1; st.cx = st.cy = 0.5; paint(); } }, '↻ Turn');
+    const apply = el('button', { type: 'button', class: 'btn sm', onclick: () => { imgs[i] = encode(render(im, { ...st, edge: lim.edge }), lim.bytes); imgsChanged = true; closeEditor(); paintThumbs(); } }, 'Use this crop');
+    editor.hidden = false; editor.textContent = '';
+    editor.append(el('div', { class: 'sec-h', style: 'margin:0 0 6px' }, 'Crop photo ' + (i + 1)), view,
+      el('div', { class: 'prow-tools' }, ...aspectBtns, turn),
+      el('label', { class: 'zoomlbl' }, 'Zoom', zoom),
+      el('div', { class: 'acts', style: 'margin-top:8px' }, el('button', { type: 'button', class: 'btn sm ghost', onclick: closeEditor }, 'Cancel'), apply));
+    paint();
+    editor.scrollIntoView({ block: 'nearest' });
+  }
+  const pick = () => file.click();
+  const drop = el('div', { class: 'drop', tabindex: '0', role: 'button', onclick: pick, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } }, '📷  Add up to ' + MAX_PHOTOS + ' photos', el('div', { style: 'font-size:12px' }, 'Front, back, the sides and the battery-health screen'));
+  const camBtn = matchMedia('(pointer: coarse)').matches ? el('button', { type: 'button', class: 'btn sec sm', style: 'margin-top:8px', onclick: () => cam.click() }, 'Take a photo with the camera') : null;
 
   function fillModels() {
     const list = CAT[f.brand.value];
@@ -161,7 +188,7 @@ export function openSell(existing?: Listing, template?: Listing) {
     el('div', { class: 'grid2' }, field('Release year', f.year), field('Storage', f.storage)),
     el('div', { class: 'grid2' }, field('Condition', f.cond), field('Battery health % (optional)', f.battery)),
     el('div', { class: 'grid2' }, field('Colour', f.color), field('Price (PHP)', f.price)), prev,
-    el('label', {}, 'Photos'), drop, file, thumbs,
+    el('label', {}, 'Photos'), drop, camBtn, file, cam, thumbs, editor,
     el('label', {}, 'Checks'), el('label', { class: 'chk' }, f.tested, 'Fully tested – all functions work'), el('label', { class: 'chk' }, f.unlocked, 'Network / carrier unlocked'), el('label', { class: 'chk' }, f.box, 'Includes box & accessories'),
     field('Notes', f.notes),
     field('Warranty (shown to customers)', el('div', {}, f.warranty, el('datalist', { id: 'warranty-opts' }, ['No warranty', '7-day store warranty', '30-day store warranty', '3-month store warranty'].map((v) => el('option', { value: v }))))),

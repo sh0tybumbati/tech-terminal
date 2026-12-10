@@ -184,3 +184,8 @@ Remove is a soft delete (`listings.removed_at`). Customers and visitors cannot r
 - **It sends nothing until email is set up.** Without `RESEND_API_KEY` and `EMAIL_FROM` the function answers `emailReady:false`, sends nothing and marks nothing as seen, so the first emails go out once you set them (same two secrets as the warranty pass email: `supabase secrets set RESEND_API_KEY=re_... EMAIL_FROM="Tech Terminal <alerts@yourdomain>" --remote=ezrkkjfnoimjvqhbakix --yes`). Add `?dry=1` to the URL to see counts without sending.
 - A database trigger now keeps `prev_price` and `price_dropped_at` right on every price change, whatever changed it.
 - `tests/live-alerts.mjs` runs the whole flow against the real project (dry run; no email is sent). Run it like `tests/live-roles-mfa.mjs`, plus `CRON_SECRET=$(cat ~/.config/tech_terminal/cron-secret)`.
+
+## Photos
+- Add/Edit phone: up to 5 photos (was 3). Pictures are shrunk in the browser and stored as WebP (live store: longest side 1280 px, up to about 260 KB; offline demo: 800 px, 90 KB, because its photos live in the browser's small storage). Browsers that cannot make WebP fall back to JPEG. Old JPEG photos keep working.
+- Each thumbnail has ◀ ▶ (reorder; the first photo is the cover and is outlined) and ✎ (crop tool: As taken / Square / 4:3 / 3:4, zoom slider, drag to move, ↻ Turn). On phones and tablets a "Take a photo with the camera" button also shows.
+- Code: `src/photo.ts` (pure maths, tested in `tests/photo.test.ts`, plus canvas helpers), `src/views/sell.ts`.

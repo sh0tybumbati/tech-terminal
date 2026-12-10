@@ -87,6 +87,7 @@ try {
   assert.equal(rows[0].listing_photos.length, 1, 'photo row saved');
   const stored = await svc.storage.from('listing-photos').list(listingId);
   assert.equal(stored.data?.length, 1, 'photo uploaded to storage, filed under the phone (not under an admin)');
+  assert.match(stored.data[0].name, /\.webp$/, 'the photo is stored as WebP'); assert.equal(stored.data[0].metadata?.mimetype, 'image/webp');
   step('admin added a phone with a photo through the UI');
 
   // ---- admin 2 sees it live, no reload, and edits it ----

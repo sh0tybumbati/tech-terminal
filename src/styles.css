@@ -210,7 +210,19 @@ details.tips ul{margin:8px 0 2px;padding-left:18px;color:#2b3350}details.tips li
 .drop:hover{border-color:var(--brand2);background:var(--brand-soft)}
 .thumbs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .thumb{position:relative;width:78px;height:78px;border-radius:12px;overflow:hidden}.thumb img{width:100%;height:100%;object-fit:cover}
-.thumb button{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:#000b;color:#fff;cursor:pointer;line-height:1;font-size:14px}
+.thumb button.x{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:#000b;color:#fff;cursor:pointer;line-height:1;font-size:14px}
+.thumb{width:96px;height:96px}
+.thumb.cover{outline:2px solid var(--amber,#FF9505);outline-offset:1px}
+.thumb .cv{position:absolute;left:4px;top:4px;background:#000b;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:8px}
+.thumb .tb{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;background:#000a;padding:2px}
+.thumb .tb button{position:static;width:26px;height:24px;border:0;border-radius:6px;background:transparent;color:#fff;cursor:pointer;font-size:13px}
+.thumb .tb button:disabled{opacity:.35;cursor:default}
+.thumb .tb button:focus-visible,.thumb button.x:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.pedit{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel2,#f4f7fb)}
+.pedit[hidden]{display:none}
+.pcanvas{display:block;max-width:100%;max-height:260px;margin:0 auto;border-radius:10px;touch-action:none;cursor:grab;background:#000}
+.prow-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.zoomlbl{display:flex;align-items:center;gap:10px;margin-top:8px}.zoomlbl input{flex:1}
 .preview{background:#002b48;color:#f5f1e6;font:700 13px/1.2 "DejaVu Sans Mono",Menlo,monospace;border-radius:10px;padding:12px 14px;margin-top:10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .preview small{color:var(--amber);font-weight:400;font-family:Inter,sans-serif;display:block;margin-bottom:4px;letter-spacing:.5px}
 
