@@ -13,6 +13,7 @@ const PATHS: Record<string, string> = {
   'chev-left': '<path d="m15 5-7 7 7 7"/>',
   'chev-right': '<path d="m9 5 7 7-7 7"/>',
   compare: '<path d="M8 3 4 7l4 4"/><path d="M4 7h13"/><path d="m16 21 4-4-4-4"/><path d="M20 17H7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   send: '<path d="M21 3 10.5 13.5"/><path d="m21 3-6.5 18-4-7.5L3 9.5 21 3z"/>',
   star: '<path d="m12 3.6 2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.9L6.7 20.2l1-6L3.3 10l6-.9L12 3.6z"/>',

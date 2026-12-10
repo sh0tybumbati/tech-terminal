@@ -510,3 +510,21 @@ table.cmp tbody th{color:var(--steel);font-weight:600;white-space:nowrap}
 .cmph{font-weight:700;font-size:15px;margin-bottom:6px}
 table.cmp td.win{background:#fff3e0;font-weight:700;box-shadow:inset 3px 0 0 var(--amber)}
 @media (max-width:560px){#cmpTray{bottom:112px}table.cmp th,table.cmp td{padding:7px 6px;font-size:13px}}
+
+/* visit us, store editor, booking */
+.visitstatus{display:inline-block;padding:6px 12px;border-radius:999px;border:2px solid var(--navy);font-size:14px;margin:2px 0 10px}
+.visitstatus.open{background:#eaf7ee;border-color:#1b7f3b;color:#14562a}
+.visitstatus.closed{background:#fff3e0;border-color:var(--amber);color:#7a4300}
+.vrow{margin:12px 0}.vrow>b{display:block;color:var(--steel);font-size:13px;margin-bottom:3px}
+.vrow a{display:inline-block;margin-top:4px}
+table.hours{border-collapse:collapse;font-size:14px}
+table.hours th,table.hours td{padding:4px 18px 4px 0;text-align:left;font-weight:400}
+table.hours tr.today th,table.hours tr.today td{font-weight:700;color:var(--navy)}
+.hrow{display:flex;align-items:center;gap:8px;margin:5px 0;flex-wrap:wrap}
+.hrow label{min-width:120px}.hrow input[type=time]{width:auto}
+.fl{display:block;margin:10px 0 0;font-size:13px;color:var(--steel);font-weight:600}
+.fl>*:not(:first-child){display:block;margin-top:4px;width:100%}
+label.chk{display:inline-flex;align-items:center;gap:4px;margin:3px 14px 3px 0}
+.alertprefs{display:flex;flex-wrap:wrap;gap:2px 14px;margin:6px 0 4px;font-size:13px;color:var(--steel)}
+.hrow label{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--navy)}
+.vrow a{color:var(--navy);font-weight:600}

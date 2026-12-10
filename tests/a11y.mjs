@@ -33,6 +33,8 @@ try {
   await p.fill('.modal textarea', 'Is this available?'); await p.click('.modal button:text-is("Send")'); await p.waitForTimeout(300);
   await p.keyboard.press('Escape');
   await p.click('#me button'); await scan('account', '#modal'); await p.keyboard.press('Escape');
+  await p.click('#visitLink'); await p.waitForSelector('.modal .visitstatus'); await scan('visit us', '#modal'); await p.keyboard.press('Escape');
+  await p.locator('.r:not(.empty)').first().click(); await p.click('.modal button:text-is("Book a visit")'); await p.waitForSelector('.modal select[aria-label="Day"]'); await scan('book a visit', '#modal'); await p.keyboard.press('Escape');
   // the comparison and its tray (two phones picked, as a customer)
   await p.locator('.r:not(.empty)').nth(0).click(); await p.click('.modal button:text-is("Compare")');
   await p.locator('.r:not(.empty)').nth(4).click(); await p.click('.modal button:text-is("Compare")');
@@ -53,6 +55,15 @@ try {
   await p.click('.modal button:text-is("Sell and issue pass")'); await p.waitForSelector('.modal .pass'); await scan('warranty pass', '#modal');
   await p.keyboard.press('Escape');
   await p.click('#sellBtn'); await scan('add a phone', '#modal');
+  await p.keyboard.press('Escape');
+  await p.click('#visitLink'); await p.click('.modal button:text-is("Edit store details")'); await scan('store details editor', '#modal');
+  await p.keyboard.press('Escape');
+  // the Taglish interface (words are longer: check nothing breaks the contrast or labels)
+  await p.click('#langBtn'); await p.waitForFunction(() => document.documentElement.lang === 'tl'); await p.waitForSelector('.r:not(.empty)'); await p.waitForTimeout(2500);
+  await scan('home (Taglish)');
+  await p.locator('.r:not(.empty)').first().click(); await p.waitForSelector('.modal h2'); await scan('phone detail (Taglish)', '#modal');
+  await p.keyboard.press('Escape');
+  await p.click('#langBtn');
   console.log(bad ? `\n${bad} serious accessibility problem(s)` : '\naccessibility scan passed');
   if (bad) process.exitCode = 1;
 } catch (e) { console.error(e); process.exitCode = 1; } finally { await b.close(); await server.close(); }

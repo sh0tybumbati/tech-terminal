@@ -2,30 +2,44 @@
 // every admin sees all of them and answers as the store, so customers never learn which admin replied.
 import { state, isMine } from '../state';
 import type { Message, Thread } from '../types';
-import { ago, el, hhmm, lsGet, lsSet, money, toast } from '../util';
+import { ago, el, hhmm, lsGet, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, show } from '../modal';
 import { avatar, storeAvatar } from '../chrome';
 import { openDetail } from './detail';
 import { icon } from '../icons';
+import { allowDesktop, desktopSupported, getNotifyPrefs, ping, setNotifyPrefs } from '../notify';
 import { DEFAULT_QUICK, fillQuick, parseQuick } from '../quick';
 
 const drafts: Record<string, string> = {};
 let unreadOnly = false;
 
-// ----- quick replies (admins): saved in this browser; {name} {phone} {price} {battery} are filled in from the conversation -----
-const QUICK_KEY = 'pg-quick';
-export const getQuick = () => { const q = lsGet<[string, string][]>(QUICK_KEY, []); return q.length ? q : DEFAULT_QUICK; };
+// ----- quick replies (admins): one list for the whole team, kept in the database; {name} {phone} {price} {battery} are filled in from the conversation -----
+let teamQuick: [string, string][] | null = null;
+export const getQuick = () => (teamQuick && teamQuick.length ? teamQuick : DEFAULT_QUICK);
+/** Fetch the team's list. A list saved on this device before sharing existed is uploaded once, so nobody loses it. Resolves true when the list changed. */
+async function loadQuick(): Promise<boolean> {
+  try {
+    let q = await backend.quickReplies();
+    if (!q) { const mine = lsGet<[string, string][]>('pg-quick', []); if (mine.length) { q = mine; await backend.saveQuickReplies(mine).catch(() => {}); } }
+    const changed = JSON.stringify(q) !== JSON.stringify(teamQuick);
+    teamQuick = q;
+    return changed;
+  } catch { return false; }
+}
 function editQuick(back: () => void) {
   const ta = el('textarea', { rows: 10, 'aria-label': 'Quick replies' });
   ta.value = getQuick().map(([a, b]) => a + ' | ' + b).join('\n');
+  const save = async (q: [string, string][], done: string) => {
+    try { await backend.saveQuickReplies(q); teamQuick = q; toast(done); back(); } catch (e) { toast((e as Error).message); }
+  };
   show([el('h2', { style: 'padding-right:34px' }, 'Quick replies'),
-    el('p', { class: 'sub' }, 'One per line: Label | message. Use {name}, {phone}, {price} and {battery}; they are filled in for each customer. Saved on this device.'),
+    el('p', { class: 'sub' }, 'One per line: Label | message. Use {name}, {phone}, {price} and {battery}; they are filled in for each customer. The whole team shares this list.'),
     ta,
     el('div', { class: 'acts', style: 'justify-content:space-between' },
-      el('button', { class: 'linkbtn', onclick: () => { lsSet(QUICK_KEY, []); toast('Back to the standard replies.'); back(); } }, 'Reset to standard'),
+      el('button', { class: 'linkbtn', onclick: () => { void save([], 'Back to the standard replies.'); } }, 'Reset to standard'),
       el('div', { style: 'display:flex;gap:8px' }, el('button', { class: 'btn ghost', onclick: back }, 'Cancel'),
-        el('button', { class: 'btn', onclick: () => { const q = parseQuick(ta.value); if (!q.length) { toast('Add at least one line like: Label | message'); return; } lsSet(QUICK_KEY, q); toast('Quick replies saved.'); back(); } }, 'Save')))]);
+        el('button', { class: 'btn', onclick: () => { const q = parseQuick(ta.value); if (!q.length) { toast('Add at least one line like: Label | message'); return; } void save(q, 'Quick replies saved for the team.'); } }, 'Save')))]);
 }
 
 const listingOf = (t: Thread) => state.listings.find((l) => l.id === t.listingId);
@@ -54,12 +68,33 @@ export function openInbox(silent?: boolean) {
     el('p', { class: 'sub' }, staff
       ? 'Every customer conversation. Anyone on the team can answer; customers see the store, not who replied.'
       : 'Your conversations with the store. Open a phone and tap “Reserve this phone” to ask about it.'),
+    staff ? alertPrefs() : null,
     nUnread ? el('div', { class: 'tabs', style: 'margin-top:4px' },
       el('button', { class: 'tab' + (unreadOnly ? '' : ' on'), onclick: () => { unreadOnly = false; openInbox(true); } }, `All (${talking.length})`),
       el('button', { class: 'tab' + (unreadOnly ? ' on' : ''), onclick: () => { unreadOnly = true; openInbox(true); } }, `Unread (${nUnread})`)) : null,
     rows.length ? rows : el('div', { style: 'color:var(--mut);padding:18px 0' }, 'No conversations yet.'),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { live: () => openInbox(true), silent });
+}
+
+/** Team only: how to be told about new messages while this page is open. */
+function alertPrefs() {
+  const p = getNotifyPrefs();
+  const sound = el('input', { type: 'checkbox', id: 'alertSound' }) as HTMLInputElement; sound.checked = p.sound;
+  sound.onchange = () => { setNotifyPrefs({ ...getNotifyPrefs(), sound: sound.checked }); if (sound.checked) ping(); };
+  const kids: Node[] = [el('label', { class: 'chk' }, sound, ' Play a sound for new messages')];
+  if (desktopSupported()) {
+    const desk = el('input', { type: 'checkbox', id: 'alertDesktop' }) as HTMLInputElement; desk.checked = p.desktop && Notification.permission === 'granted';
+    desk.onchange = async () => {
+      if (!desk.checked) { setNotifyPrefs({ ...getNotifyPrefs(), desktop: false }); return; }
+      const ok = await allowDesktop();
+      desk.checked = ok;
+      setNotifyPrefs({ ...getNotifyPrefs(), desktop: ok });
+      if (!ok) toast('Desktop alerts are blocked. Allow notifications for this site in the browser settings.');
+    };
+    kids.push(el('label', { class: 'chk' }, desk, ' Show a desktop alert when this tab is in the background'));
+  }
+  return el('div', { class: 'alertprefs' }, kids);
 }
 
 function bubble(m: Message) {
@@ -140,6 +175,7 @@ export function openThread(id: string) {
           quick.append(el('button', { class: 'linkbtn', style: 'font-size:12.5px;margin-left:4px', onclick: () => editQuick(() => openThread(id)) }, 'Edit'));
         };
         drawQuick();
+        void loadQuick().then((changed) => { if (changed) drawQuick(); });
         foot.append(quick);
       }
       foot.append(el('div', { class: 'composer' }, input, sendBtn), err);

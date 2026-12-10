@@ -50,6 +50,13 @@ try {
   await p.waitForTimeout(800);
   assert((await p.locator('.r:not(.empty)').count()) >= 1, 'search finds galaxy phones');
   assert.deepStrictEqual(errs, [], 'no page errors');
+  // the public store page loads from the database (its content is whatever the team has saved, so only the shape is checked)
+  await p.keyboard.press('Escape');
+  await p.click('#visitLink');
+  await p.waitForSelector('.modal h2');
+  assert.equal((await p.textContent('.modal h2')).trim(), 'Visit us');
+  assert.equal(await p.locator('.modal button:text-is("Edit store details")').count(), 0, 'visitors cannot edit the store details');
+  await p.keyboard.press('Escape');
   console.log('live smoke test passed');
 } catch (e) {
   console.error(e);

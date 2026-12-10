@@ -15,16 +15,16 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 - [x] V6 Price/shelf label printing (one phone from its page, or the selection from Stock; QR opens the phone's page): a printable tag per phone (model, storage, price, battery, QR to its link, IMEI), 1 or many (works with bulk select).
 - [x] V7 Verify a pass: scan or type a pass number in Manage store to see validity, phone and buyer; Warranty claims: log a claim/repair note against a pass.
 - [ ] V8 Photos: take from the camera, reorder, crop, and store as WebP at a higher quality (they are small, low-quality JPEGs today).
-- [ ] V9 Shared quick replies for the whole team (database, not per device); a sound/desktop notification when a customer message arrives while the page is open.
+- [x] V9 Shared quick replies for the whole team (database, not per device); a sound/desktop notification when a customer message arrives while the page is open. (shared list in team_settings; sound and desktop alerts, chosen per device in the inbox)
 - [x] V10 Sales report: sales and margin per week/month with a chart, from passes and cost prices.
 
 ### Customers and shopping
 - [x] V11 Share button opens the phone's own share sheet (Viber, Messenger, etc.) on phones; Copy link elsewhere
 - [x] V12 Holds that expire: Reserve for 24 h / 48 h / 3 days / until released; customers see the time left; the phone goes back on sale by itself
 - [ ] V13 Saved searches and price drops by email (Edge Function on a schedule; needs the SMTP/Resend key).
-- [ ] V14 Visit booking: "Pick a time to come by" request that lands in chat (needs the store's hours and address).
-- [ ] V15 Store info page: address, hours, map, payment options (GCash/Maya), how we test, warranty terms (needs the owner's content).
-- [ ] V16 Taglish/Filipino toggle for the interface text.
+- [x] V14 Visit booking: "Pick a time to come by" request that lands in chat (needs the store's hours and address). (a "Book a visit" button on each phone sends the request into the chat; times come from the store hours)
+- [x] V15 Store info page: address, hours, map, payment options (GCash/Maya), how we test, warranty terms (needs the owner's content). (the team fills it in from Visit us > Edit store details; empty until then)
+- [x] V16 Taglish/Filipino toggle for the interface text. (draft wording in src/i18n.ts, to be read by the owner)
 - [x] V17 Searches live in the address bar (`?q=iphone&brand=Apple&max=40000`) and shared links restore them; compare two phones: Compare button on a phone, tray, side-by-side table with the better value marked
 - [x] V18 Board rows on phones get about 40px tap areas
 

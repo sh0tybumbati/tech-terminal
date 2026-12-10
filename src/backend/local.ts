@@ -1,6 +1,7 @@
 // Demo data layer: everything lives in this browser's localStorage. There is no second person to talk to, so the
 // demo lets you flip between seeing the store as a customer and as an admin (header button) and answers yourself.
-import type { ActivityEntry, Backend, Claim, Message, PrivateInfo, Slip, Thread } from '../types';
+import type { ActivityEntry, Backend, Claim, Message, PrivateInfo, ShopInfo, Slip, Thread } from '../types';
+import { cleanShop } from '../shop';
 import { state, hooks, viewer } from '../state';
 import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
@@ -30,6 +31,13 @@ function logActivity(action: string, subject: string, detail?: string) {
   log.unshift({ id: newId('a'), at: Date.now(), who: state.profiles[state.myId]?.name || 'You (demo admin)', action, subject, detail });
   lsSet('pg-activity', log.slice(0, 100));
 }
+
+/** Sample details so the demo shows what the page looks like. The live store starts empty. */
+const DEMO_SHOP: ShopInfo = {
+  address: 'Unit 12, Example Mall, Sample City (demo address)', mapUrl: '', phone: '0900 000 0000',
+  hours: { mon: ['10:00', '19:00'], tue: ['10:00', '19:00'], wed: ['10:00', '19:00'], thu: ['10:00', '19:00'], fri: ['10:00', '19:00'], sat: ['10:00', '20:00'] },
+  payments: ['Cash', 'GCash', 'Maya'], note: 'This is a demo. The real store fills in its own details.',
+};
 
 export const localBackend: Backend = {
   async save(l) {
@@ -152,6 +160,10 @@ export const localBackend: Backend = {
     lsSet('pg-claims', [{ id: newId('c'), slipId, note: note.trim().slice(0, 500), by: state.profiles[state.myId]?.name || 'You (demo admin)', at: Date.now() }, ...lsGet<Claim[]>('pg-claims', [])]);
     if (s) logActivity('logged a warranty claim', s.brand + ' ' + s.model, s.code);
   },
+  async shopInfo() { return state.shop; },
+  async saveShopInfo(s) { state.shop = cleanShop(s); lsSet('pg-shop', state.shop); logActivity('changed the store details', 'Store information'); },
+  async quickReplies() { const q = lsGet<[string, string][]>('pg-quick', []); return q.length ? q : null; },
+  async saveQuickReplies(list) { lsSet('pg-quick', list); },
   async emailSlip() { return { sent: false, reason: 'Email is not available in the demo. On the live store it sends the pass to the buyer.' }; },
   async activity() { return lsGet<ActivityEntry[]>('pg-activity', []); },
   async team() { return [{ id: DEMO_ADMIN, email: 'you (demo admin)', name: state.profiles[state.myId]?.name }]; },
@@ -182,6 +194,7 @@ export function startLocal() {
   state.listings = listings;
   state.removed = lsGet<typeof state.listings>('pg-removed', []);
   expireHolds();
+  state.shop = cleanShop(lsGet<ShopInfo | null>('pg-shop', null) ?? DEMO_SHOP);
   state.loaded = true;
   let me = lsGet<string | null>('pg-me', null);
   if (!me) { me = 'u' + Math.random().toString(36).slice(2); lsSet('pg-me', me); }

@@ -87,6 +87,23 @@ try {
   await p.waitForSelector('.modal .bub.me >> text=Is this still available?');
   await p.keyboard.press('Escape');
   assert.equal(await p.textContent('#msgN'), '0', 'own messages are not unread');
+  // the store page: address, hours with today marked, payments; then booking a visit sends a request into the chat
+  await p.click('#visitLink');
+  await p.waitForSelector('.modal .visitstatus');
+  const visit = await p.textContent('.modal');
+  assert.match(visit, /Opening hours/); assert.match(visit, /GCash/); assert.match(visit, /Sunday.*Closed/s, 'a closed day is shown');
+  assert.equal(await p.locator('.modal table.hours tr.today').count(), 1, 'today is marked');
+  assert.equal(await p.locator('.modal button:text-is("Edit store details")').count(), 0, 'customers cannot edit the details');
+  await p.keyboard.press('Escape');
+  await p.locator('.r:not(.empty)').nth(2).click();
+  await p.click('.modal button:text-is("Book a visit")');
+  await p.waitForSelector('.modal select[aria-label="Day"]');
+  assert((await p.locator('.modal select[aria-label="Time"] option').count()) >= 1, 'times are offered');
+  await p.fill('.modal input[aria-label="Anything to add"]', 'I will bring my old phone');
+  await p.click('.modal button:text-is("Send visit request")');
+  await p.waitForSelector('.modal .bub.me >> text=Visit request:');
+  assert.match(await p.textContent('.modal .bub.me >> text=Visit request:'), /to see the .*I will bring my old phone\. Please confirm\./, 'the request names the phone and the note');
+  await p.keyboard.press('Escape');
   // search finds a phone, and saved searches work
   await p.fill('#q', 'iphone 17 pro max');
   await p.waitForTimeout(800);
@@ -141,14 +158,19 @@ try {
   await p.click('#roleBtn');
   assert.equal(await p.isVisible('#sellBtn'), true, 'admins can add phones');
   assert.equal(await p.isVisible('#adminBtn'), true, 'admins can manage the store');
-  assert.equal(await p.textContent('#msgN'), '1', 'the customer message is unread for the store');
+  assert.equal(await p.textContent('#msgN'), '2', 'both customer messages are unread for the store');
   await p.click('#msgBtn');
   assert.match(await p.textContent('.modal'), /Test/, 'admin inbox names the customer');
-  assert.match(await p.textContent('.modal .tabs'), /Unread \(1\)/, 'the inbox can show just the unread');
+  assert.match(await p.textContent('.modal .tabs'), /Unread \(2\)/, 'the inbox can show just the unread');
+  assert.match(await p.textContent('.modal'), /Visit request: I would like to come by/, 'a visit request lands in the inbox');
+  assert.equal(await p.isChecked('#alertSound'), true, 'a sound alert is on by default');
+  await p.uncheck('#alertSound'); await p.waitForTimeout(100);
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('pg-notify')).sound), false, 'the alert choice is remembered');
+  await p.check('#alertSound');
   await p.click('.modal .tab:has-text("Unread")');
-  assert.equal(await p.locator('.modal .chatrow').count(), 1);
+  assert.equal(await p.locator('.modal .chatrow').count(), 2);
   await p.click('.modal .tab:has-text("All")');
-  await p.click('.modal .chatrow');
+  await p.locator('.modal .chatrow', { hasText: 'Is this still available?' }).click();
   await p.waitForSelector('.modal .bub >> text=Is this still available?');
   assert.match(await p.textContent('.modal'), /Contact: viber 0917 000/, 'staff see how to reach the customer');
   // quick replies fill in the customer's name and the phone, and can be edited before sending
@@ -156,9 +178,34 @@ try {
   assert.match(await p.inputValue('.modal textarea'), /I can hold the .+ for you for 24 hours/, 'the quick reply names the phone');
   await p.click('.modal .qchip:text-is("Still available")');
   assert.match(await p.inputValue('.modal textarea'), /Hi Test! Yes, the .+ is still available/, 'and the customer');
+  // the team edits the shared quick replies (the list is kept by the backend, not this tab)
+  await p.click('.modal .qrow button:text-is("Edit")');
+  await p.waitForSelector('.modal textarea[aria-label="Quick replies"]');
+  await p.fill('.modal textarea[aria-label="Quick replies"]', 'Visit OK | See you then, {name}!\nThanks | Thank you {name}.');
+  await p.click('.modal button:text-is("Save")');
+  await p.waitForSelector('.modal .qchip:text-is("Visit OK")');
+  assert.equal(await p.locator('.modal .qchip:text-is("Hold it")').count(), 0, 'the old list is replaced');
+  await p.click('.modal .qchip:text-is("Visit OK")');
+  assert.match(await p.inputValue('.modal textarea'), /See you then, Test!/, 'the saved reply is filled in');
   await p.fill('.modal textarea', 'Yes, come by today.');
   await p.click('.modal button:text-is("Send")');
   await p.waitForSelector('.modal .bub.me >> text=Yes, come by today.');
+  await p.keyboard.press('Escape');
+  // the team fills in the store details; the Visit us page then shows them
+  await p.click('#visitLink');
+  await p.click('.modal button:text-is("Edit store details")');
+  await p.fill('.modal input[aria-label="Store phone"]', '0917 123 4567');
+  await p.uncheck('.modal input[aria-label="Saturday open"]');
+  await p.fill('.modal input[aria-label="Other payment options"]', 'Pay on pickup');
+  await p.fill('.modal input[aria-label="Map link"]', 'http://not-secure.example');
+  await p.click('.modal button:text-is("Save")');
+  assert.match(await p.textContent('.modal .err'), /https/, 'an insecure map link is refused');
+  await p.fill('.modal input[aria-label="Map link"]', 'https://maps.example/tt');
+  await p.click('.modal button:text-is("Save")');
+  await p.waitForSelector('.modal .visitstatus');
+  const v2 = await p.textContent('.modal');
+  assert.match(v2, /0917 123 4567/); assert.match(v2, /Pay on pickup/); assert.match(v2, /Saturday.*Closed/s, 'Saturday is now closed');
+  assert.equal(await p.getAttribute('.modal a:text-is("Open in maps")', 'href'), 'https://maps.example/tt');
   await p.keyboard.press('Escape');
   await p.click('#sellBtn');
   await p.fill('input[placeholder="e.g. 32000"]', '45678');
@@ -360,6 +407,20 @@ try {
   await p.keyboard.press('Escape');
 
   assert.deepStrictEqual(errs, [], 'no page errors');
+  // the Taglish interface: the toggle reloads the page in Filipino, phone names stay as they are, and it can be switched back
+  await p.click('#langBtn');
+  await p.waitForFunction(() => document.documentElement.lang === 'tl');
+  await p.waitForSelector('.r:not(.empty)');
+  assert.match(await p.textContent('header .brand'), /Segunda-manong/, 'the tagline is in Taglish');
+  assert.match(await p.textContent('footer'), /Bisitahin kami/, 'the footer is in Taglish');
+  assert.equal(await p.getAttribute('#q', 'placeholder'), 'Maghanap ng phone, model, storage…', 'placeholders are translated');
+  await p.locator('.r:not(.empty)').first().click();
+  assert.match(await p.textContent('.modal'), /Ikumpara/, 'a phone page is in Taglish');
+  assert.match(await p.textContent('.modal h2'), /iPhone|Galaxy|Pixel|Xiaomi|OPPO|vivo|realme|Redmi|POCO|Nothing/, 'phone names are not translated');
+  await p.keyboard.press('Escape');
+  await p.click('#langBtn');
+  await p.waitForFunction(() => document.documentElement.lang === 'en');
+  assert.match(await p.textContent('footer'), /Visit us/, 'and back to English');
   console.log('smoke test passed');
 } catch (e) {
   console.error(e);

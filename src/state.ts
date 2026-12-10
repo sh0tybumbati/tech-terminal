@@ -1,3 +1,4 @@
+import { emptyShop } from './shop';
 import type { Filters, Listing, Message, Profile, SavedSearch, Thread } from './types';
 
 export const CYCLE_MS = 8000;
@@ -13,6 +14,8 @@ export const state = {
   listings: [] as Listing[],
   /** Phones the team removed in the last 30 days (admins only; customers' stock never includes them). */
   removed: [] as Listing[],
+  /** The store's public details; empty until the team fills them in. */
+  shop: emptyShop(),
   loaded: false,
   seen: false,
   prevIds: new Set<string>(),

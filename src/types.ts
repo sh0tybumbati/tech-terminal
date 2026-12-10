@@ -66,6 +66,8 @@ export interface Slip {
 }
 /** A note the team logged against a pass (a repair, a replacement, a refused claim). Customers never see these. */
 export interface Claim { id: string; slipId: string; note: string; by: string; at: number }
+/** The store's public details. `hours` maps a weekday (mon..sun) to [open, close] as "HH:MM"; a missing day is closed. */
+export interface ShopInfo { address: string; mapUrl: string; phone: string; hours: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', [string, string]>>; payments: string[]; note: string }
 export interface SaleInput { listingId: string; customerId?: string; name?: string; email?: string; days: number; label: string }
 export interface EmailResult { sent: boolean; reason?: string }
 export interface PrivateInfo { imei?: string; cost?: number; note?: string }
@@ -88,6 +90,12 @@ export interface Backend {
   savePrivate(id: string, p: PrivateInfo): Promise<void>;
   /** Every phone's private details at once (stats and the CSV export). */
   privateAll(): Promise<Record<string, PrivateInfo>>;
+  /** Public store details (address, hours, payments). Anyone reads; admins save. */
+  shopInfo(): Promise<ShopInfo>;
+  saveShopInfo(s: ShopInfo): Promise<void>;
+  /** The team's shared quick replies as [label, text]; null when the team has not saved any yet (admins only). */
+  quickReplies(): Promise<[string, string][] | null>;
+  saveQuickReplies(list: [string, string][]): Promise<void>;
   // customers
   saveProfile(p: Profile): Promise<void>;
   saveFavs(ids: string[]): Promise<void>;

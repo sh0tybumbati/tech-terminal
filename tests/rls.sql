@@ -340,6 +340,25 @@ begin
   perform pg_temp.rec('a claim cannot be deleted', pg_temp.w(a, 'delete from public.warranty_claims') in (-1, 0));
   perform pg_temp.rec('logging a claim shows in the activity log', exists (select 1 from public.admin_log where action = 'logged a warranty claim'));
 
+  -- ============ 6e. store details and team settings ============
+  perform pg_temp.rec('a visitor can read the store details', pg_temp.c(null, 'select count(*) from public.shop_info') = 1);
+  perform pg_temp.rec('an admin can change the store details', pg_temp.w(a, $q$update public.shop_info set address = 'Unit 1', phone = '0900', hours = '{"mon":["10:00","19:00"]}', payments = '{GCash}', map_url = 'https://maps.example/x'$q$) = 1);
+  perform pg_temp.rec('the change shows for a visitor', pg_temp.c(null, $q$select count(*) from public.shop_info where address = 'Unit 1'$q$) = 1);
+  perform pg_temp.rec('the change is logged', exists (select 1 from public.admin_log where action = 'changed the store details'));
+  perform pg_temp.rec('a customer cannot change the store details', pg_temp.w(c, $q$update public.shop_info set address = 'Hacked'$q$) in (-1, 0));
+  perform pg_temp.rec('a visitor cannot change the store details', pg_temp.w(null, $q$update public.shop_info set address = 'Hacked'$q$) in (-1, 0));
+  perform pg_temp.rec('nobody can add a second row', pg_temp.w(a, $q$insert into public.shop_info (id) values (true)$q$) = -1);
+  perform pg_temp.rec('nobody can delete the row', pg_temp.w(a, 'delete from public.shop_info') in (-1, 0));
+  perform pg_temp.rec('a map link must be https', pg_temp.w(a, $q$update public.shop_info set map_url = 'javascript:alert(1)'$q$) = -1);
+  perform pg_temp.rec('hours must be an object', pg_temp.w(a, $q$update public.shop_info set hours = '[1,2]'$q$) = -1);
+  perform pg_temp.rec('an admin can save the quick replies', pg_temp.w(a, $q$insert into public.team_settings (key, value) values ('quick_replies', '[["Hi","Hello {name}"]]')$q$) = 1);
+  perform pg_temp.rec('another admin reads and changes them', pg_temp.c(a2, 'select count(*) from public.team_settings') = 1 and pg_temp.w(a2, $q$update public.team_settings set value = '[["Hi","Hello again"]]'$q$) = 1);
+  perform pg_temp.rec('the change is stamped with the admin', exists (select 1 from public.team_settings where updated_by is not null));
+  perform pg_temp.rec('a customer cannot read the team settings', coalesce(pg_temp.c(c, 'select count(*) from public.team_settings'), 0) = 0);
+  perform pg_temp.rec('a customer cannot write the team settings', pg_temp.w(c, $q$update public.team_settings set value = '[]'$q$) in (-1, 0) and pg_temp.w(c, $q$insert into public.team_settings (key, value) values ('quick_replies', '[]')$q$) = -1);
+  perform pg_temp.rec('a visitor cannot read the team settings', coalesce(pg_temp.c(null, 'select count(*) from public.team_settings'), -1) <= 0);
+  perform pg_temp.rec('only known setting keys are allowed', pg_temp.w(a, $q$insert into public.team_settings (key, value) values ('anything', '{}')$q$) = -1);
+
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',
     not exists (select 1 from information_schema.tables where table_schema = 'public' and table_name in ('reports', 'reviews', 'blocks', 'suspensions', 'mod_actions', 'listing_contacts', 'moderators')));

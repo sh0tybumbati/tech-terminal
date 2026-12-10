@@ -6,6 +6,8 @@ import { backend, startBackend } from './backend';
 import { renderBoard, tick } from './board';
 import { setStatus, updateAdmin, updateFavBadge, updateMe, updateMsgBadge, requireUser } from './chrome';
 import { drawTray } from './views/compare';
+import { openVisit } from './views/visit';
+import { startI18n } from './i18n';
 import { isModalOpen, closeModal, refreshModal, trapTab } from './modal';
 import { openInfo } from './views/info';
 import { openFavs } from './views/favs';
@@ -37,6 +39,7 @@ hooks.updateMsgBadge = updateMsgBadge;
 
 mountIcons();
 // header + footer buttons
+document.getElementById('visitLink')!.onclick = () => openVisit();
 document.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => { b.onclick = () => openInfo(b.dataset.i!); });
 $('adminBtn').onclick = () => openAdmin();
 $('roleBtn').onclick = () => setDemoRole(!state.isAdmin);
@@ -96,3 +99,4 @@ updateFavBadge();
 updateAdmin();
 updateMsgBadge();
 renderAll();
+startI18n();

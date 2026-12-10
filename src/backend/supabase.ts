@@ -1,10 +1,12 @@
 // Live data layer on Supabase: the store's stock is public; customers' private data and the admins' writes need sign-in.
 import type { Session } from '@supabase/supabase-js';
-import type { Backend, Listing, Profile, TeamMember } from '../types';
+import type { Backend, Listing, Profile, ShopInfo, TeamMember } from '../types';
+import { cleanShop, emptyShop } from '../shop';
 import { state, hooks, unreadTotal, viewer } from '../state';
 import { sb } from '../supabase';
 import { isModalOpen, refreshModal } from '../modal';
 import { toast } from '../util';
+import { notifyNewMessage } from '../notify';
 import { openNewPassword } from '../views/auth';
 import { takePending } from '../session';
 import {
@@ -27,6 +29,13 @@ let serverSearchIds = new Set<string>();
 const photoUrl = (path: string) => db().storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 
 // ---------- reading ----------
+async function loadShop(): Promise<ShopInfo> {
+  const rows = must(await db().from('shop_info').select('address,map_url,phone,hours,payments,note')) as { address: string; map_url: string; phone: string; hours: ShopInfo['hours']; payments: string[]; note: string }[];
+  const r = rows[0];
+  state.shop = r ? cleanShop({ address: r.address, mapUrl: r.map_url, phone: r.phone, hours: r.hours ?? {}, payments: r.payments ?? [], note: r.note }) : emptyShop();
+  return state.shop;
+}
+
 async function loadListings() {
   const rows = must(await db().from('listings').select('*, listing_photos(path, position)').order('created_at', { ascending: false })) as ListingRow[];
   photoPaths = {};
@@ -69,6 +78,8 @@ async function loadChat() {
   if (after > before && chatLoaded) {
     const t0 = state.threads.find((x) => x.unread > 0 && !(isModalOpen() && x.id === state.viewingThread));
     if (t0) toast(state.isAdmin ? 'New message from ' + (state.profiles[t0.customerId]?.name ?? 'a customer') : 'New message from Tech Terminal');
+    const t1 = t0 ?? (document.hidden ? state.threads.find((x) => x.unread > 0) : undefined); // a tab in the background still alerts
+    if (t1 && state.isAdmin) notifyNewMessage(state.profiles[t1.customerId]?.name ?? 'a customer', t1.last);
   }
   chatLoaded = true;
 }
@@ -146,6 +157,7 @@ export async function startSupabase() {
   state.user = data.session?.user ? { id: data.session.user.id, email: data.session.user.email ?? undefined } : null;
   state.myId = state.user?.id ?? '';
   await loadListings();
+  await loadShop().catch((e) => console.error(e)); // the board works without it
   if (state.user) { try { await loadPrivate(); } catch (e) { console.error(e); } }
   state.profilesReady = true;
   state.loaded = true;
@@ -345,6 +357,20 @@ export const supabaseBackend: Backend = {
   },
   async addClaim(slipId, note) {
     must(await db().from('warranty_claims').insert({ slip_id: slipId, note: note.trim().slice(0, 500) }));
+  },
+  async shopInfo() { return loadShop(); },
+  async saveShopInfo(s) {
+    const c = cleanShop(s);
+    must(await db().from('shop_info').update({ address: c.address, map_url: c.mapUrl, phone: c.phone, hours: c.hours, payments: c.payments, note: c.note }).eq('id', true));
+    state.shop = c;
+  },
+  async quickReplies() {
+    const rows = must(await db().from('team_settings').select('value').eq('key', 'quick_replies')) as { value: unknown }[];
+    const v = rows[0]?.value;
+    return Array.isArray(v) ? (v as unknown[]).filter((x): x is [string, string] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string') : null;
+  },
+  async saveQuickReplies(list) {
+    must(await db().from('team_settings').upsert({ key: 'quick_replies', value: list }));
   },
   async emailSlip(id) {
     const r = await db().functions.invoke('send-slip', { body: { slipId: id } });

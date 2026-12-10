@@ -146,9 +146,22 @@ The design language is Portal 2's test chambers crossed with isometric illustrat
 - The theme sits in the last block of `src/styles.css` ("TEST CHAMBER THEME") and overrides the older dark-glass rules; controls have a 2 px navy outline and a hard shadow that falls down and to the right and closes when pressed.
 - Logo: the original is `design/logo-original.png`; `design/logo-emblem.png` / `logo-lockup.png` are the same with the cream background removed (transparent). The site uses small copies in `public/` (header, footer, store avatar, pass, favicon and app icons are built from the emblem).
 - `public/phones.svg` is the line-art phone texture (footer, empty states, photo placeholder). Regenerate with `node --experimental-strip-types tools/make-pattern.mjs` after editing `linePattern()` in `src/iso.ts`.
-- The split-flap blocks are one shade darker than the navy panel (`#002b48` on `#003152`); change them in the `.tile` rules.
+- The split-flap blocks are one shade darker than the navy panel (`#00263f` on `#003152`; the flipping halves are `#002c4a`); change them in the `.tile` rules.
 - `src/iso.ts` draws the illustrations as SVG strings: `isoScene` / `heroScene` (numbered phones beside the page heading), `emptyPhone` ("no photos yet") and `explodedPhone` (the "How we check a phone" page, with callouts from `CHECKS`). To add a phone or change a colour, edit the scene lists there.
 - Content to confirm with the store: the "How we check a phone" page says a phone tagged Tested has been through each listed check.
 
 ## Removing phones
 Remove is a soft delete (`listings.removed_at`). Customers and visitors cannot read removed rows (RLS); admins can, and see them under Manage store → Removed for 30 days. `purge_removed()` deletes them for good (the page then deletes the stored photos); opening the Removed tab purges anything older than 30 days. Customers poll the stock every 60 s and on tab focus because a hidden row sends them no live event.
+
+## Holds, passes, sales, compare
+- A reserved phone can carry `hold_until`. The page treats an expired hold as for sale at once; `release_expired_holds()` (anyone may call it) frees the row in the database and is not written to the activity log.
+- Manage store → Passes: search by pass number (any spacing or case), buyer, phone or IMEI. A full number shows a valid / expired / not-found card. Each pass has a team-only claim log (`warranty_claims`, append-only, admin stamped by a trigger).
+- Manage store → Sales: revenue and margin per week or month from the passes and the saved cost prices (`src/report.ts`).
+- Compare (`src/compare.ts`, `src/views/compare.ts`): two phones side by side, the better value marked.
+
+## Store details, visits, quick replies, alerts, Taglish
+- `shop_info` is one public row (address, map link, phone, opening hours as `{"mon":["10:00","19:00"]}`, payments, note). It starts empty on the live store: **the owner has to fill it in** (Visit us → Edit store details, as an admin). Times are Philippine time (`src/shop.ts`).
+- "Book a visit" on a phone offers the next 8 open days and half-hour times (at least an hour ahead) and sends a "Visit request: …" message into the chat. With no hours saved yet it offers any time and the store confirms.
+- Quick replies are shared by the team in `team_settings` (key `quick_replies`). A list saved on one device before this existed is uploaded the first time an admin opens a chat.
+- New customer messages can play a sound and show a desktop alert (chosen per device at the top of the admin inbox; `src/notify.ts`). Browsers only allow sound after the page has been used once.
+- Taglish: `src/i18n.ts` replaces exact UI text, and text that matches a pattern (numbers, names), on screen and as the page changes. Phone names, notes, chat messages, passes and the legal pages stay as written. The wording is a first draft: **the owner should read it**. A unit test fails if a dictionary key no longer exists in the app.
