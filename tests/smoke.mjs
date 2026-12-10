@@ -19,6 +19,15 @@ try {
   assert((await p.locator('.r:not(.empty)').count()) >= 6, 'board shows rows');
   // customers cannot post: the stock is managed by admins, so none of the admin controls show
   assert.equal(await p.isVisible('#sellBtn'), false, 'no "Add a phone" for customers');
+  // the split-flap blocks (and the halves that flip) are one shade darker than the panel they sit on, never lighter
+  const lum = await p.evaluate(() => {
+    const rgb = (e) => getComputedStyle(e).backgroundColor.match(/\d+/g).slice(0, 3).map(Number);
+    const L = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const t = document.querySelector('.r:not(.empty) .tile');
+    return { panel: L(rgb(document.querySelector('.panel'))), still: L(rgb(t.querySelector('.u'))), flip: L(rgb(t.querySelector('.fu'))) };
+  });
+  assert(lum.still < lum.panel * 0.9, 'blocks are visibly darker than the panel');
+  assert(lum.flip < lum.panel, 'the flipping halves are not lighter than the panel');
   assert.equal(await p.isVisible('#adminBtn'), false, 'no "Manage store" for customers');
   assert.match(await p.textContent('#roleBtn'), /customer/i, 'the demo says which view you are in');
   // a phone opens: no seller, no contact detail, no report button
