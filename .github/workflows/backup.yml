@@ -1,0 +1,38 @@
+name: Nightly backup
+
+# Exports the live store (all tables, sign-in accounts without passwords, photo files) into one ENCRYPTED archive
+# and keeps it as a workflow artifact for 30 days. The repository is public, so the archive is encrypted before
+# upload and the log shows row counts only. Needs two repository secrets: SUPABASE_SECRET_KEY and BACKUP_PASSPHRASE.
+# Reading an archive: see tools/backup.mjs.
+on:
+  schedule:
+    - cron: '30 19 * * *' # 03:30 in the Philippines
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Export and encrypt
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -eu
+          mkdir -p out
+          node tools/backup.mjs out
+          ls -l out
+      - name: Keep it for 30 days
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-backup
+          path: out/*.enc
+          retention-days: 30
+          if-no-files-found: error
