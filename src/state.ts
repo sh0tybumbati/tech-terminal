@@ -61,6 +61,12 @@ export const hooks = {
 };
 
 export const live = (l: Listing) => l.status !== 'sold';
+/** A hold that has run out no longer counts: the phone is for sale again. Returns how many changed. */
+export function expireHolds(now = Date.now()): number {
+  let n = 0;
+  for (const l of state.listings) if (l.status === 'reserved' && l.holdUntil && l.holdUntil <= now) { l.status = 'active'; delete l.holdUntil; n++; }
+  return n;
+}
 export const active = () => state.listings.filter(live);
 export const myProfile = (): Profile | null => state.profiles[state.myId] || null;
 

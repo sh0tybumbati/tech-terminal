@@ -19,6 +19,8 @@ export interface Listing {
   soldAt?: number;
   /** Set when the team removed it; it stays restorable for 30 days. Only the team ever receives such phones. */
   removedAt?: number;
+  /** While reserved: when the hold ends (the phone is for sale again after that). No value = until released by hand. */
+  holdUntil?: number;
   createdAt: number;
   updatedAt?: number;
   np?: number; // number of photos

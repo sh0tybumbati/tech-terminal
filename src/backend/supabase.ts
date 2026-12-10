@@ -35,6 +35,8 @@ async function loadListings() {
     return rowToListing({ ...r, listing_photos: photoPaths[r.id].map((path, position) => ({ path, position })) });
   });
   state.listings = all.filter((l) => !l.removedAt);
+  // a hold that has run out is already treated as for sale above; tell the database so every screen agrees
+  if (rows.some((r) => r.status === 'reserved' && r.hold_until && new Date(r.hold_until).getTime() <= Date.now())) void db().rpc('release_expired_holds').then(() => {}, () => {});
   state.removed = all.filter((l) => l.removedAt); // only the team's own queries ever return these (RLS)
 }
 /** A customer reads their own profile; staff read every customer's (to answer them). Visitors have none. */

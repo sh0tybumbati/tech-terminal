@@ -50,7 +50,7 @@ do $t$
 declare
   a uuid := gen_random_uuid(); a2 uuid := gen_random_uuid(); b uuid := gen_random_uuid();
   c uuid := gen_random_uuid(); d uuid := gen_random_uuid();
-  lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); lst4 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
+  lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); lst4 uuid := gen_random_uuid(); lst5 uuid := gen_random_uuid(); lst6 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
   n int; s text;
 begin
   insert into auth.users (id, aud, role, email) values
@@ -315,6 +315,19 @@ begin
   perform pg_temp.c(a, $q$select count(*) from (select public.purge_removed()) x$q$);
   perform pg_temp.rec('after 30 days the purge deletes it for good (photos too)', not exists (select 1 from public.listings where id = lst4) and not exists (select 1 from public.listing_photos where listing_id = lst4));
   perform pg_temp.rec('removal, restore and purge are in the activity log', (select count(*) from public.admin_log where action in ('removed', 'restored', 'deleted for good') and subject = 'Apple iPhone Removable') = 4); -- removed, restored, removed again, deleted
+
+  -- ============ 6c. holds that expire ============
+  perform pg_temp.w(a, format($q$insert into public.listings (id, brand, model, storage, price, condition, status, hold_until) values (%L, 'Apple', 'iPhone Held Out', '128GB', 20000, 'B', 'reserved', now() - interval '1 hour')$q$, lst5));
+  perform pg_temp.w(a, format($q$insert into public.listings (id, brand, model, storage, price, condition, status, hold_until) values (%L, 'Apple', 'iPhone Held On', '128GB', 20000, 'B', 'reserved', now() + interval '1 day')$q$, lst6));
+  n := pg_temp.c(null, $q$select public.release_expired_holds()$q$);
+  perform pg_temp.rec('a visitor can run the hold clean-up (it only frees expired holds)', n >= 1, 'n ' || n);
+  perform pg_temp.rec('the expired hold is for sale again', exists (select 1 from public.listings where id = lst5 and status = 'active' and hold_until is null));
+  perform pg_temp.rec('a live hold is left alone', exists (select 1 from public.listings where id = lst6 and status = 'reserved' and hold_until > now()));
+  perform pg_temp.rec('the clean-up is not logged as an admin action', not exists (select 1 from public.admin_log where subject = 'Apple iPhone Held Out' and action = 'put back on sale'));
+  perform pg_temp.w(a, format($q$update public.listings set status = 'sold' where id = %L$q$, lst6));
+  perform pg_temp.rec('selling a held phone clears its hold', exists (select 1 from public.listings where id = lst6 and hold_until is null));
+  n := pg_temp.w(c, format($q$update public.listings set hold_until = now() + interval '9 days', status = 'reserved' where id = %L$q$, lst5));
+  perform pg_temp.rec('a customer cannot set a hold', n = -1 or n = 0, 'rows ' || n);
 
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',

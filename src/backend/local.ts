@@ -6,7 +6,7 @@ import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
 import { seedDemo } from '../demo';
 import { lsGet, lsSet, newId } from '../util';
-import { REMOVED_KEEP_MS } from '../state';
+import { REMOVED_KEEP_MS, expireHolds } from '../state';
 
 /** The demo's one admin, as seen by customers' threads. */
 export const DEMO_ADMIN = 'demo-admin';
@@ -174,6 +174,7 @@ export function startLocal() {
   if (!listings) { listings = seedDemo(); lsSet('pg-local', listings); }
   state.listings = listings;
   state.removed = lsGet<typeof state.listings>('pg-removed', []);
+  expireHolds();
   state.loaded = true;
   let me = lsGet<string | null>('pg-me', null);
   if (!me) { me = 'u' + Math.random().toString(36).slice(2); lsSet('pg-me', me); }

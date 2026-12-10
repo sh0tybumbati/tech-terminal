@@ -9,6 +9,7 @@ import { guardProfile, storeAvatar, toggleFav } from '../chrome';
 import { messageStore } from './chat';
 import { openSell } from './sell';
 import { openLabels } from './label';
+import { HOLD_CHOICES, getHoldHours, holdLeft, holdUntil, setHoldHours } from '../hold';
 import { openSale } from './sale';
 import { icon } from '../icons';
 
@@ -61,7 +62,7 @@ export function openDetail(id: string, silent?: boolean) {
         el('div', { style: 'margin:6px 0' }, sold ? el('span', { class: 'tag warn' }, 'Sold') : null, held ? el('span', { class: 'tag warn' }, 'Reserved') : null, l.warranty && l.warranty !== 'No warranty' ? el('span', { class: 'tag good' }, l.warranty) : null, el('span', { class: 'tag' }, 'Grade ' + l.condition), l.battery ? el('span', { class: 'tag' }, 'Battery ' + l.battery + '%') : null, l.unlocked ? el('span', { class: 'tag good' }, 'Unlocked') : null, l.tested ? el('span', { class: 'tag good' }, 'Tested') : null, l.box ? el('span', { class: 'tag' }, 'Box & accessories') : null, dropped ? el('span', { class: 'tag warn' }, 'Price drop') : null, l.sample ? el('span', { class: 'tag' }, 'Sample') : null),
         el('dl', { class: 'specs' }, specs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
         sold ? similar(l) : null,
-        held ? el('div', { class: 'note', style: 'margin:4px 0 8px' }, 'On hold for another customer. Message the store to be next in line.') : null,
+        held ? el('div', { class: 'note', style: 'margin:4px 0 8px' }, 'On hold for another customer' + (l.holdUntil ? ' for ' + holdLeft(l.holdUntil).replace(' left', ' more') : '') + '. Message the store to be next in line.') : null,
         l.notes ? el('div', { style: 'white-space:pre-wrap;margin:4px 0 8px' }, l.notes) : null,
         el('div', { class: 'seller', style: 'cursor:default' }, storeAvatar(40), el('div', {}, el('b', {}, 'Tech Terminal'), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, 'Sold by the store'))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
@@ -81,6 +82,16 @@ function similar(l: Listing) {
 }
 
 /** What admins can do to this phone, right where they are looking at it. */
+/** Reserve for a chosen length of time; the phone goes back on sale by itself when it runs out. */
+function holdControl(l: Listing) {
+  const sel = el('select', { 'aria-label': 'How long to hold it', style: 'width:auto;height:34px;padding:0 28px 0 10px;border-radius:10px;font-size:13px' }, HOLD_CHOICES.map(([h, label]) => el('option', { value: String(h) }, label)));
+  sel.value = String(getHoldHours());
+  sel.onchange = () => setHoldHours(+sel.value);
+  return el('span', { style: 'display:inline-flex;gap:6px;align-items:center' },
+    el('button', { class: 'btn sec sm', onclick: async () => { const h = +sel.value; setHoldHours(h); await backend.save({ ...l, status: 'reserved', holdUntil: holdUntil(h) }); toast(h ? `Reserved for ${HOLD_CHOICES.find((c) => c[0] === h)![1]}` : 'Reserved until you release it'); closeModal(); } }, 'Reserve for'),
+    sel);
+}
+
 function adminTools(id: string) {
   const l = state.listings.find((x) => x.id === id)!;
   const priv = el('div', { class: 'privbox', style: 'display:none;margin:0 0 10px' });
@@ -101,8 +112,9 @@ function adminTools(id: string) {
       l.status === 'sold'
         ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', createdAt: Date.now() }); toast('Back on the board'); closeModal(); } }, 'Back on sale')
         : el('button', { class: 'btn sec sm', onclick: () => openSale(l) }, 'Mark sold'),
-      l.status === 'active' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'reserved' }); toast('Reserved: marked on hold'); closeModal(); } }, 'Reserve') : null,
-      l.status === 'reserved' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active' }); toast('Hold released'); closeModal(); } }, 'Release hold') : null,
+      l.status === 'active' ? holdControl(l) : null,
+      l.status === 'reserved' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', holdUntil: undefined }); toast('Hold released'); closeModal(); } }, 'Release hold') : null,
+      l.status === 'reserved' ? el('span', { class: 'hint', style: 'align-self:center' }, l.holdUntil ? holdLeft(l.holdUntil) : 'held until released') : null,
       l.status !== 'sold' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, createdAt: Date.now() }); toast('Moved to the top of the board'); closeModal(); } }, 'Move to top') : null,
       confirmBtn('Remove', 'danger', async () => { await backend.remove(l); closeModal(); toast('Phone removed.', { label: 'Undo', run: () => backend.restore(l) }); })));
 }

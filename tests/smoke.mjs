@@ -255,15 +255,21 @@ try {
   assert.match(await p.textContent('.modal'), /7-day store warranty/, 'warranty is shown');
   await p.waitForSelector('.modal .privbox >> text=356938035643809');
   assert.match(await p.textContent('.modal .privbox'), /margin .*15,678/, 'admin sees IMEI, cost and margin');
-  await p.click('.modal button:text-is("Reserve")');
+  await p.selectOption('.modal select[aria-label="How long to hold it"]', '48');
+  await p.click('.modal button:text-is("Reserve for")');
   await p.waitForTimeout(300);
   await p.click('#adminBtn');
-  assert.match(await p.textContent('.modal'), /45,678 · .*reserved/, 'phone is on hold');
+  assert.match(await p.textContent('.modal'), /45,678 · .*reserved \(about 48 hours left\)/, 'phone is on hold, with the time left');
   await p.locator('.modal .prow', { hasText: '45,678' }).click();
   assert.match(await p.textContent('.modal'), /Release hold/);
   await p.click('.modal button:text-is("Release hold")');
   await p.waitForTimeout(300);
   await p.click('#adminBtn');
+  // a hold that has run out frees the phone by itself: backdate one in this browser's stock and reload
+  await p.evaluate(() => { const ls = JSON.parse(localStorage.getItem('pg-local')); const l = ls.find((x) => x.price === 45678); l.status = 'reserved'; l.holdUntil = Date.now() - 1000; localStorage.setItem('pg-local', JSON.stringify(ls)); });
+  await p.keyboard.press('Escape'); await p.reload(); await p.waitForSelector('.r:not(.empty)');
+  await p.click('#adminBtn'); await p.waitForTimeout(500);
+  assert.doesNotMatch(await p.locator('.modal .prow', { hasText: '45,678' }).textContent(), /reserved/, 'an expired hold is for sale again');
   // selling asks who bought it and issues a boarding-pass warranty
   await p.locator('.modal .prow', { hasText: '45,678' }).locator('button:text-is("Sold")').click();
   await p.waitForSelector('.modal select[aria-label="Buyer"]');

@@ -20,7 +20,7 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 
 ### Customers and shopping
 - [x] V11 Share button opens the phone's own share sheet (Viber, Messenger, etc.) on phones; Copy link elsewhere
-- [ ] V12 Holds that expire: "Reserved for 24 hours" with a countdown the customer can see, released automatically.
+- [x] V12 Holds that expire: Reserve for 24 h / 48 h / 3 days / until released; customers see the time left; the phone goes back on sale by itself
 - [ ] V13 Saved searches and price drops by email (Edge Function on a schedule; needs the SMTP/Resend key).
 - [ ] V14 Visit booking: "Pick a time to come by" request that lands in chat (needs the store's hours and address).
 - [ ] V15 Store info page: address, hours, map, payment options (GCash/Maya), how we test, warranty terms (needs the owner's content).
