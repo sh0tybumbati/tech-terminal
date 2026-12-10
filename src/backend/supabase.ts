@@ -382,8 +382,8 @@ export const supabaseBackend: Backend = {
 
   // ----- team -----
   async team(): Promise<TeamMember[]> {
-    const rows = must(await db().rpc('admin_team')) as { user_id: string; email: string; name: string | null; role: string }[];
-    return rows.map((r) => ({ id: r.user_id, email: r.email, name: r.name ?? undefined, role: r.role === 'owner' ? 'owner' as const : 'staff' as const }));
+    const rows = must(await db().rpc('admin_team')) as { user_id: string; email: string; name: string | null; role: string; two_step: boolean }[];
+    return rows.map((r) => ({ id: r.user_id, email: r.email, name: r.name ?? undefined, role: r.role === 'owner' ? 'owner' as const : 'staff' as const, twoStep: r.two_step }));
   },
   async slips() {
     const rows = must(await db().from('warranty_slips').select(SLIP_COLUMNS).order('created_at', { ascending: false }).limit(300)) as SlipRow[];
@@ -395,6 +395,11 @@ export const supabaseBackend: Backend = {
     refreshAll();
     const row = must(await db().from('warranty_slips').select(SLIP_COLUMNS).eq('id', id).single()) as SlipRow;
     return rowToSlip(row);
+  },
+  async voidSlip(id, reason, note, relist) {
+    must(await db().rpc('void_warranty_slip', { p_slip: id, p_reason: reason, p_note: note, p_relist: relist }));
+    if (relist) { await loadListings(); refreshAll(); }
+    return rowToSlip(must(await db().from('warranty_slips').select(SLIP_COLUMNS).eq('id', id).single()) as SlipRow);
   },
   async claims(slipId) {
     const rows = must(await db().from('warranty_claims').select('id,slip_id,note,admin_name,created_at').eq('slip_id', slipId).order('created_at', { ascending: false })) as { id: string; slip_id: string; note: string; admin_name: string | null; created_at: string }[];
@@ -464,6 +469,20 @@ export const supabaseBackend: Backend = {
       if (r.error) throw new Error(friendlyError(r.error.message));
     }
     await reloadAfterStep();
+  },
+  async mfaRecoveryCodes() {
+    return must(await db().rpc('mfa_make_recovery_codes')) as string[];
+  },
+  async mfaRecoveryLeft() {
+    return Number(must(await db().rpc('mfa_recovery_left')) ?? 0);
+  },
+  async mfaRecover(code) {
+    const ok = must(await db().rpc('mfa_recover', { p_code: code })) === true;
+    if (ok) await reloadAfterStep();
+    return ok;
+  },
+  async resetMfa(email) {
+    must(await db().rpc('admin_reset_mfa', { target_email: email }));
   },
   async setAdmin(email, on, owner = false) {
     must(await db().rpc('admin_set', { target_email: email.trim(), make_admin: on, make_owner: owner }));

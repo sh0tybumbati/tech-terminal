@@ -16,8 +16,9 @@ export interface SlipRow {
   id: string; code: string; listing_id: string | null; customer_id: string | null; customer_name: string; customer_email: string | null;
   brand: string; model: string; storage: string | null; color: string | null; imei: string | null; price: number | null;
   sold_at: string; warranty_label: string; warranty_days: number; expires_at: string; emailed_at: string | null; email_error: string | null;
+  voided_at: string | null; void_reason: string | null; void_note: string | null; voided_by_name: string | null;
 }
-export const SLIP_COLUMNS = 'id,code,listing_id,customer_id,customer_name,customer_email,brand,model,storage,color,imei,price,sold_at,warranty_label,warranty_days,expires_at,emailed_at,email_error';
+export const SLIP_COLUMNS = 'id,code,listing_id,customer_id,customer_name,customer_email,brand,model,storage,color,imei,price,sold_at,warranty_label,warranty_days,expires_at,emailed_at,email_error,voided_at,void_reason,void_note,voided_by_name';
 
 const ms = (iso: string) => new Date(iso).getTime();
 
@@ -26,6 +27,7 @@ export const rowToSlip = (r: SlipRow): Slip => ({
   name: r.customer_name, email: r.customer_email ?? undefined, brand: r.brand, model: r.model, storage: r.storage ?? undefined,
   color: r.color ?? undefined, imei: r.imei ?? undefined, price: r.price ?? undefined, soldAt: ms(r.sold_at), label: r.warranty_label,
   days: r.warranty_days, expiresAt: ms(r.expires_at), emailedAt: r.emailed_at ? ms(r.emailed_at) : undefined, emailError: r.email_error ?? undefined,
+  voidedAt: r.voided_at ? ms(r.voided_at) : undefined, voidReason: (r.void_reason as Slip['voidReason']) ?? undefined, voidNote: r.void_note ?? undefined, voidedBy: r.voided_by_name ?? undefined,
 });
 
 export function rowToListing(r: ListingRow): Listing {

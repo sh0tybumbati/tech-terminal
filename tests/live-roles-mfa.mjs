@@ -85,10 +85,32 @@ try {
   // staff are unaffected by the owner's two-step
   assert.equal((await one(s.from('listings').select('id').eq('id', listingId))).length, 1); assert(!(await s.from('listings').update({ price: 12001 }).eq('id', listingId)).error); step('staff are unaffected');
 
-  // turn it off again (needs the second level, which o2 now has)
-  const un = await o2.auth.mfa.unenroll({ factorId: en.data.id }); assert(!un.error, 'unenroll: ' + un.error?.message);
-  const o3 = await signIn(OWNER);
-  assert.ok((await one(o3.from('admins').select('user_id'))).length >= 2, 'after turning it off a password session is admin again'); step('turning it off gives password sessions the rights back');
+  // ----- recovery codes (V20) -----
+  const codes = await one(o2.rpc('mfa_make_recovery_codes'));
+  assert.equal(codes.length, 8); assert.match(codes[0], /^[A-Z2-9]{5}-[A-Z2-9]{5}$/); step('the owner makes eight recovery codes');
+  assert.equal(await one(o2.rpc('mfa_recovery_left')), 8);
+  assert.equal((await one(svc.from('mfa_recovery_codes').select('code_hash').eq('user_id', OWNER.id))).length, 8, 'stored');
+  assert.notEqual((await one(svc.from('mfa_recovery_codes').select('code_hash').eq('user_id', OWNER.id)))[0].code_hash, codes[0]); step('only hashes are stored');
+  const o4 = await signIn(OWNER);
+  assert((await o4.rpc('mfa_make_recovery_codes')).error, 'a password-only session cannot make codes'); step('a password-only session cannot make codes');
+  assert.equal((await o4.from('mfa_recovery_codes').select('*')).data?.length ?? 0, 0, 'the table is closed');
+  assert.equal(await one(o4.rpc('mfa_recover', { p_code: 'AAAAA-BBBBB' })), false); step('a wrong recovery code is refused');
+  assert.equal((await one(o4.from('admins').select('user_id'))).length, 0, 'still no admin rights');
+  assert.equal(await one(o4.rpc('mfa_recover', { p_code: codes[0].toLowerCase() })), true); step('a right code turns two-step off');
+  assert.ok((await one(o4.from('admins').select('user_id'))).length >= 2, 'admin rights are back on the password session'); step('the password session is an admin again');
+  assert.equal((await o4.auth.mfa.listFactors()).data.all.length, 0); assert.equal(await one(o4.rpc('mfa_recover', { p_code: codes[1] })), false); step('the other codes are cleared and a used code does not work again');
+  assert.ok((await one(svc.from('admin_log').select('action').eq('admin_id', OWNER.id).eq('action', 'used a recovery code'))).length >= 1); step('the recovery is logged');
+
+  // ----- an owner resets a staff member (V20) -----
+  const se = await s.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'e2e staff ' + tag }); assert(!se.error, se.error?.message);
+  assert(!(await s.auth.mfa.challengeAndVerify({ factorId: se.data.id, code: totp(se.data.totp.secret) })).error);
+  const s2 = await signIn(STAFF);
+  assert.equal((await one(s2.from('admins').select('user_id'))).length, 0, 'staff with two-step on, password only: no rights');
+  const team = await one(o4.rpc('admin_team')); assert.equal(team.find((m) => m.email === STAFF.email).two_step, true); step('the team list shows who has two-step on');
+  assert((await s.rpc('admin_reset_mfa', { target_email: OWNER.email })).error, 'staff cannot reset an owner'); step('staff cannot reset anyone');
+  assert((await o4.rpc('admin_reset_mfa', { target_email: OWNER.email })).error, 'an owner cannot reset themselves'); step('an owner cannot use the reset on themselves');
+  assert(!(await o4.rpc('admin_reset_mfa', { target_email: STAFF.email })).error); step('an owner resets the staff member');
+  assert.ok((await one(s2.from('admins').select('user_id'))).length >= 2, 'the staff password session is an admin again'); step('the staff member can sign in with a password again');
   console.log('\nlive roles and two-step test passed');
 } catch (e) { failed = true; console.error(e); }
 finally {

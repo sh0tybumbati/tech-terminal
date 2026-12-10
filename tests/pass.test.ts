@@ -62,8 +62,7 @@ describe('pass email', () => {
 
 describe('rowToSlip', () => {
   it('maps a database row', () => {
-    const s = rowToSlip({ id: 'i', code: 'TT-AAAA-BBBB', listing_id: null, customer_id: 'u', customer_name: 'Maria', customer_email: null, brand: 'Apple', model: 'iPhone', storage: null, color: null, imei: null, price: 1000, sold_at: '2026-12-09T08:00:00Z', warranty_label: '7-day store warranty', warranty_days: 7, expires_at: '2026-12-16T08:00:00Z', emailed_at: null, email_error: null });
+    const s = rowToSlip({ id: 'i', code: 'TT-AAAA-BBBB', listing_id: null, customer_id: 'u', customer_name: 'Maria', customer_email: null, brand: 'Apple', model: 'iPhone', storage: null, color: null, imei: null, price: 1000, sold_at: '2026-12-09T08:00:00Z', warranty_label: '7-day store warranty', warranty_days: 7, expires_at: '2026-12-16T08:00:00Z', emailed_at: null, email_error: null, voided_at: null, void_reason: null, void_note: null, voided_by_name: null });
     expect(s).toMatchObject({ code: 'TT-AAAA-BBBB', customerId: 'u', name: 'Maria', days: 7, price: 1000 });
-    expect(s.email).toBeUndefined(); expect(s.listingId).toBeUndefined(); expect(s.expiresAt).toBe(Date.parse('2026-12-16T08:00:00Z'));
-  });
-});
+    expect(s.voidedAt).toBeUndefined(); expect(s.email).toBeUndefined(); expect(s.listingId).toBeUndefined(); expect(s.expiresAt).toBe(Date.parse('2026-12-16T08:00:00Z'));
+  });});

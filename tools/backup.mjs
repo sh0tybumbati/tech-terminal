@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync, statSync } from 'node:f
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const TABLES = ['listings', 'listing_photos', 'listing_private', 'listing_costs', 'profiles', 'profile_contacts', 'threads', 'messages', 'favorites', 'saved_searches',
+const TABLES = ['listings', 'listing_photos', 'listing_private', 'listing_costs', 'profiles', 'profile_contacts', 'alert_prefs', 'threads', 'messages', 'favorites', 'saved_searches',
   'warranty_slips', 'warranty_claims', 'admins', 'admin_log', 'shop_info', 'team_settings'];
 const BUCKET = 'listing-photos';
 const MAX_PHOTO_BYTES = 300 * 1024 * 1024; // stop copying photos past this; the rows still say which exist

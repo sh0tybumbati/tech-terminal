@@ -224,6 +224,29 @@ try {
   step('the customer sees the pass in their account; others cannot');
   await pc.keyboard.press('Escape');
 
+  // ---- the sale is returned: the team voids the pass ----
+  await p2.click('#adminBtn');
+  await p2.click('.modal .tab:text-is("Passes")');
+  await p2.fill('#passQ', slip.code);
+  await p2.waitForSelector('.modal .verdict.good');
+  await p2.click('.modal .verdict button:text-is("Open the pass")');
+  await p2.click('.modal button:text-is("Void or return this sale")');
+  await p2.selectOption('.modal select[aria-label="Reason"]', 'returned');
+  await p2.fill('.modal textarea[aria-label="Note"]', 'came back with a cracked screen');
+  await p2.click('.modal button:text-is("Void the sale")');
+  await p2.click('.modal button:text-is("Tap again to confirm")');
+  await p2.waitForSelector('.modal .pass.void', { timeout: 15000 });
+  const voided = await one(svc.from('warranty_slips').select('voided_at,void_reason,void_note,voided_by_name').eq('id', slip.id).single());
+  assert.ok(voided.voided_at); assert.equal(voided.void_reason, 'returned'); assert.match(voided.void_note, /cracked/);
+  assert.equal((await one(svc.from('listings').select('status').eq('id', listingId).single())).status, 'active', 'the phone is back on sale');
+  assert.match(await p2.textContent('.modal'), /no longer gives cover/);
+  await p2.keyboard.press('Escape');
+  await pc.click('#me button');
+  await pc.click('.modal button:text-is("My warranty passes")');
+  await pc.waitForSelector('.modal .prow:has-text("' + slip.code + '") .tag:text-is("Void")', { timeout: 15000 });
+  await pc.keyboard.press('Escape');
+  step('voided: the pass shows VOID to the team and the buyer, the phone is back on sale');
+
   // ---- customer deletes their data ----
   await pc.keyboard.press('Escape');
   await pc.click('#me button');
@@ -278,6 +301,15 @@ try {
   assert.equal((await one(svc.from('listing_photos').select('id').eq('listing_id', listingId))).length, 0, 'photo rows deleted');
   assert.equal((await svc.storage.from('listing-photos').list(listingId)).data?.length ?? 0, 0, 'photo files deleted from storage');
   step('deleted for good: rows and the stored photo are gone');
+
+  // ---- an idle admin is signed out (the test shortens the 30 minutes to 6 seconds) ----
+  await p1.keyboard.press('Escape');
+  assert.equal(await p1.isVisible('#adminBtn'), true, 'the admin is signed in before');
+  await p1.evaluate(() => { localStorage.setItem('tt-idle-ms', '6000'); localStorage.setItem('tt-last-active', String(Date.now())); });
+  await p1.waitForFunction(() => /Sign in/.test(document.getElementById('me').textContent), null, { timeout: 40000 });
+  assert.equal(await p1.isVisible('#adminBtn'), false, 'the admin controls are gone');
+  await p1.waitForFunction(() => /signed out after/i.test(document.getElementById('toast').textContent), null, { timeout: 5000 });
+  step('an idle admin is signed out and told why');
 
   const realErrs = errs.filter((e) => !/403|406|Failed to load resource/.test(e));
   assert.deepStrictEqual(realErrs, [], 'page errors: ' + JSON.stringify(realErrs));

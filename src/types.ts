@@ -45,7 +45,7 @@ export interface Thread {
   unread: number;
 }
 /** An admin as listed on the Team tab. */
-export interface TeamMember { id: string; email: string; name?: string; role: 'owner' | 'staff' }
+export interface TeamMember { id: string; email: string; name?: string; role: 'owner' | 'staff'; twoStep?: boolean }
 
 export type Sort = 'new' | 'old' | 'year-desc' | 'year-asc' | 'size-desc' | 'size-asc' | 'low' | 'high' | 'model-asc' | 'model-desc';
 export interface Filters {
@@ -63,7 +63,10 @@ export interface Slip {
   brand: string; model: string; storage?: string; color?: string; imei?: string; price?: number;
   soldAt: number; label: string; days: number; expiresAt: number;
   emailedAt?: number; emailError?: string;
+  /** Set when the sale was cancelled or returned. The pass stays on record but no longer counts. */
+  voidedAt?: number; voidReason?: VoidReason; voidNote?: string; voidedBy?: string;
 }
+export type VoidReason = 'mistake' | 'returned' | 'refunded' | 'other';
 /** A note the team logged against a pass (a repair, a replacement, a refused claim). Customers never see these. */
 export interface Claim { id: string; slipId: string; note: string; by: string; at: number }
 /** The store's public details. `hours` maps a weekday (mon..sun) to [open, close] as "HH:MM"; a missing day is closed. */
@@ -120,6 +123,8 @@ export interface Backend {
   slips(): Promise<Slip[]>;
   /** Sell a phone to a buyer and issue their pass (marks the phone sold). */
   issueSlip(s: SaleInput): Promise<Slip>;
+  /** Cancel or return a sale. Any admin within 24 hours of the sale, an owner at any time. */
+  voidSlip(id: string, reason: VoidReason, note: string, relist: boolean): Promise<Slip>;
   /** Email a pass to its buyer (admins). Not sent when email is not set up yet. */
   /** Claim notes for one pass, newest first, and how many each pass has (admins only). */
   claims(slipId: string): Promise<Claim[]>;
@@ -141,4 +146,11 @@ export interface Backend {
   /** Second step of signing in. Reloads the admin data once it passes. */
   mfaVerify(code: string): Promise<void>;
   mfaDisable(): Promise<void>;
+  /** Eight new one-time recovery codes (the old ones stop working). Shown once. Needs a session that passed the second step. */
+  mfaRecoveryCodes(): Promise<string[]>;
+  mfaRecoveryLeft(): Promise<number>;
+  /** Use a recovery code: turns two-step sign-in off for this account. Resolves false for a wrong code. */
+  mfaRecover(code: string): Promise<boolean>;
+  /** Owner only: remove a teammate's authenticator (lost phone). */
+  resetMfa(email: string): Promise<void>;
 }

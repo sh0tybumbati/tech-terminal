@@ -32,6 +32,7 @@ export function bucketSales(slips: Slip[], costOf: (s: Slip) => number | undefin
   for (let s = periodStart(now, period), i = 0; i < n; i++, s = stepBack(s, period)) starts.unshift(s);
   const out: Bucket[] = starts.map((start) => ({ start, label: bucketLabel(start, period), count: 0, revenue: 0, margin: 0, costed: 0 }));
   for (const s of slips) {
+    if (s.voidedAt) continue; // a cancelled or returned sale is not a sale
     const b = out.findLast((x) => x.start <= s.soldAt);
     if (!b || s.soldAt > now) continue;
     b.count++;
@@ -49,7 +50,7 @@ export function totalsOf(b: Bucket[]): Omit<Bucket, 'start' | 'label'> {
 /** Best sellers in the same slips: brand and model with the number sold, most first. */
 export function topModels(slips: Slip[], since: number, limit = 5): { name: string; count: number }[] {
   const m = new Map<string, number>();
-  for (const s of slips) if (s.soldAt >= since) { const k = `${s.brand} ${s.model}`; m.set(k, (m.get(k) ?? 0) + 1); }
+  for (const s of slips) if (s.soldAt >= since && !s.voidedAt) { const k = `${s.brand} ${s.model}`; m.set(k, (m.get(k) ?? 0) + 1); }
   return [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, limit);
 }
 

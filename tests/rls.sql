@@ -49,7 +49,7 @@ end $f$;
 do $t$
 declare
   a uuid := gen_random_uuid(); a2 uuid := gen_random_uuid(); b uuid := gen_random_uuid();
-  c uuid := gen_random_uuid(); d uuid := gen_random_uuid(); st uuid := gen_random_uuid(); lst7 uuid := gen_random_uuid();
+  c uuid := gen_random_uuid(); d uuid := gen_random_uuid(); st uuid := gen_random_uuid(); lst7 uuid := gen_random_uuid(); lst8 uuid := gen_random_uuid(); codes text[];
   lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); lst4 uuid := gen_random_uuid(); lst5 uuid := gen_random_uuid(); lst6 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
   n int; s text;
 begin
@@ -429,6 +429,59 @@ begin
   perform pg_temp.rec('a price drop remembers the old price', (select prev_price = price + 500 from public.listings where id = lst7));
   update public.listings set price = price + 1 where id = lst7;
   perform pg_temp.rec('a later rise clears the mark', (select price_dropped_at is null and prev_price is null from public.listings where id = lst7));
+
+  -- ============ 6i. void or return a sale ============
+  perform pg_temp.w(a, format($q$insert into public.listings (id, brand, model, storage, price, condition) values (%L,'Samsung','Galaxy Void','128GB',9000,'B')$q$, lst8));
+  perform pg_temp.c(a, format($q$select count(*) from (select public.issue_warranty_slip(%L, null, 'Vic', 'vic@x.test', 30, null)) x$q$, lst8));
+  perform pg_temp.rec('the test sale is made and the phone is sold', (select status = 'sold' from public.listings where id = lst8));
+  perform pg_temp.rec('a customer cannot void even their own sale', pg_temp.c(c, format($q$select count(*) from (select public.void_warranty_slip(id, 'mistake', null, true) from public.warranty_slips where listing_id = %L) x$q$, lst3)) = -1);
+  perform pg_temp.rec('a reason is required', pg_temp.c(a, format($q$select count(*) from (select public.void_warranty_slip(id, 'because', null, true) from public.warranty_slips where listing_id = %L) x$q$, lst8)) = -1);
+  perform pg_temp.rec('staff can void a sale made today', pg_temp.c(st, format($q$select count(*) from (select public.void_warranty_slip(id, 'mistake', 'wrong phone', true) from public.warranty_slips where listing_id = %L) x$q$, lst8)) = 1);
+  perform pg_temp.rec('the pass is marked void with who, why and when', (select voided_at is not null and void_reason = 'mistake' and void_note = 'wrong phone' and voided_by = st and voided_by_name = 'Sam Staff' from public.warranty_slips where listing_id = lst8));
+  perform pg_temp.rec('the phone is back on sale', (select status = 'active' from public.listings where id = lst8));
+  perform pg_temp.rec('a void pass cannot be voided twice', pg_temp.c(a, format($q$select count(*) from (select public.void_warranty_slip(id, 'mistake', null, true) from public.warranty_slips where listing_id = %L) x$q$, lst8)) = -1);
+  perform pg_temp.rec('the void is logged', exists (select 1 from public.admin_log where action = 'voided a warranty pass' and subject = 'Samsung Galaxy Void'));
+  perform pg_temp.rec('no claim can be logged on a void pass', pg_temp.w(a, format($q$insert into public.warranty_claims (slip_id, note) select id, 'late claim' from public.warranty_slips where listing_id = %L$q$, lst8)) = -1);
+  perform pg_temp.rec('the void marks cannot be set directly', pg_temp.w(a, $q$update public.warranty_slips set voided_at = null$q$) in (-1, 0));
+  -- sold again, then an old sale: staff may not void it, an owner may
+  perform pg_temp.c(a, format($q$select count(*) from (select public.issue_warranty_slip(%L, null, 'Wen', null, 30, null)) x$q$, lst8));
+  update public.warranty_slips set sold_at = now() - interval '2 days' where listing_id = lst8 and voided_at is null;
+  perform pg_temp.rec('staff cannot void a sale older than 24 hours', pg_temp.c(st, format($q$select count(*) from (select public.void_warranty_slip(id, 'returned', null, true) from public.warranty_slips where listing_id = %L and voided_at is null) x$q$, lst8)) = -1);
+  perform pg_temp.rec('an owner can void an old sale (a return)', pg_temp.c(a2, format($q$select count(*) from (select public.void_warranty_slip(id, 'returned', 'came back', false) from public.warranty_slips where listing_id = %L and voided_at is null) x$q$, lst8)) = 1);
+  perform pg_temp.rec('without "put back on sale" the phone stays sold', (select status = 'sold' from public.listings where id = lst8));
+  perform pg_temp.rec('the buyer sees their own pass as void', pg_temp.c(c, format($q$select count(*) from public.warranty_slips where listing_id = %L and voided_at is not null$q$, lst3)) = 0);
+  perform pg_temp.c(a, format($q$select count(*) from (select public.void_warranty_slip(id, 'refunded', null, true) from public.warranty_slips where listing_id = %L) x$q$, lst3));
+  perform pg_temp.rec('a buyer with an account sees their pass is void', pg_temp.c(c, format($q$select count(*) from public.warranty_slips where listing_id = %L and voided_at is not null$q$, lst3)) = 1);
+
+  -- ============ 6j. two-step recovery ============
+  insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at) values (gen_random_uuid(), a2, 'rls recovery', 'totp', 'verified', now(), now());
+  perform pg_temp.rec('recovery codes cannot be made from a password-only session', pg_temp.c(a2, 'select count(*) from (select public.mfa_make_recovery_codes()) x') = -1);
+  perform pg_temp.rec('a person without an authenticator cannot make them', pg_temp.c(c, 'select count(*) from (select public.mfa_make_recovery_codes()) x') = -1);
+  perform set_config('t.aal', 'aal2', true);
+  perform pg_temp.as_(a2); codes := public.mfa_make_recovery_codes(); reset role;
+  perform set_config('t.aal', '', true);
+  perform pg_temp.rec('eight codes are made', array_length(codes, 1) = 8 and codes[1] ~ '^[A-Z2-9]{5}-[A-Z2-9]{5}$' and (select count(distinct x) from unnest(codes) x) = 8);
+  perform pg_temp.rec('only hashes are stored', (select count(*) from public.mfa_recovery_codes where user_id = a2) = 8 and not exists (select 1 from public.mfa_recovery_codes where code_hash = any(codes)));
+  perform pg_temp.rec('the codes table is closed to everyone', pg_temp.c(a2, 'select count(*) from public.mfa_recovery_codes') = -1 and coalesce(pg_temp.c(null, 'select count(*) from public.mfa_recovery_codes'), -1) = -1);
+  perform pg_temp.rec('the person can see how many are left', pg_temp.c(a2, 'select public.mfa_recovery_left()') = 8);
+  perform pg_temp.rec('a wrong code does not work', pg_temp.c(a2, $q$select (public.mfa_recover('AAAAA-BBBBB'))::int$q$) = 0);
+  perform pg_temp.rec('another person cannot use these codes', pg_temp.c(c, format($q$select (public.mfa_recover(%L))::int$q$, codes[1])) = 0);
+  perform pg_temp.rec('...and the code is still unused', pg_temp.c(a2, 'select public.mfa_recovery_left()') = 8);
+  perform pg_temp.rec('a code (any case, no dash) turns two-step sign-in off', pg_temp.c(a2, format($q$select (public.mfa_recover(%L))::int$q$, lower(replace(codes[1], '-', '')))) = 1);
+  perform pg_temp.rec('...the authenticator is gone and admin rights work on a password-only session', not exists (select 1 from auth.mfa_factors where user_id = a2) and pg_temp.c(a2, 'select count(*) from public.admins') >= 2);
+  perform pg_temp.rec('...and the other codes are cleared', not exists (select 1 from public.mfa_recovery_codes where user_id = a2));
+  perform pg_temp.rec('a used code does not work again', pg_temp.c(a2, format($q$select (public.mfa_recover(%L))::int$q$, codes[1])) = 0);
+  perform pg_temp.rec('the recovery is logged', exists (select 1 from public.admin_log where action = 'used a recovery code' and admin_id = a2));
+  -- an owner resets a teammate
+  insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at) values (gen_random_uuid(), st, 'rls staff phone', 'totp', 'verified', now(), now());
+  perform pg_temp.rec('the team list says who has two-step on', pg_temp.c(a, 'select count(*) from public.admin_team() where two_step') = 1);
+  perform pg_temp.rec('staff cannot reset anyone', pg_temp.c(st, $q$select count(*) from (select public.admin_reset_mfa('a2@rls.test')) x$q$) = -1);
+  perform pg_temp.rec('a customer cannot reset anyone', pg_temp.c(c, $q$select count(*) from (select public.admin_reset_mfa('s@rls.test')) x$q$) = -1);
+  perform pg_temp.rec('an owner cannot reset themselves this way', pg_temp.c(a, $q$select count(*) from (select public.admin_reset_mfa('a@rls.test')) x$q$) = -1);
+  perform pg_temp.rec('only team members can be reset', pg_temp.c(a, $q$select count(*) from (select public.admin_reset_mfa('b@rls.test')) x$q$) = -1);
+  n := pg_temp.c(a, $q$select count(*) from (select public.admin_reset_mfa('s@rls.test')) x$q$);
+  perform pg_temp.rec('an owner resets a staff member', n = 1 and not exists (select 1 from auth.mfa_factors where user_id = st));
+  perform pg_temp.rec('the reset is logged', exists (select 1 from public.admin_log where action = 'reset two-step sign-in' and subject = 's@rls.test'));
 
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',

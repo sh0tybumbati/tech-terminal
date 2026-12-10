@@ -438,6 +438,29 @@ try {
   await p.waitForSelector('.modal .rtable tbody tr');
   assert.equal(await p.locator('.modal .rtable tbody tr').count(), 12, 'twelve periods in the table');
   await p.keyboard.press('Escape');
+  // return the sale: a reason is needed, the pass becomes VOID, the report forgets it, the phone is for sale again
+  await p.click('#adminBtn');
+  await p.click('.modal .tab:text-is("Passes")');
+  await p.fill('#passQ', code);
+  await p.click('.modal .verdict button:text-is("Open the pass")');
+  await p.click('.modal button:text-is("Void or return this sale")');
+  await p.selectOption('.modal select[aria-label="Reason"]', 'returned');
+  await p.fill('.modal textarea[aria-label="Note"]', 'Customer changed their mind');
+  await p.click('.modal button:text-is("Void the sale")');
+  await p.click('.modal button:text-is("Tap again to confirm")');
+  await p.waitForSelector('.modal .pass.void');
+  assert.match(await p.textContent('.modal'), /no longer gives cover/); assert.match(await p.textContent('.modal'), /Customer changed their mind/);
+  assert.equal(await p.locator('.modal button:text-is("Void or return this sale")').count(), 0, 'a void pass cannot be voided again');
+  assert.equal(await p.locator('.modal .claims textarea').count(), 0, 'no claim can be logged on a void pass');
+  await p.keyboard.press('Escape');
+  await p.click('#adminBtn');
+  await p.click('.modal .tab:text-is("Passes")');
+  await p.fill('#passQ', code);
+  assert.match(await p.textContent('.modal .verdict'), /VOID pass/, 'verification says void');
+  await p.click('.modal .tab:text-is("Sales")');
+  await p.waitForSelector('.modal .empty-s >> text=No sales yet');
+  assert.doesNotMatch(await p.textContent('.modal'), /45,678/, 'the voided sale leaves the sales report');
+  await p.keyboard.press('Escape');
   // back to the customer: the reply arrives as "the store", unread
   await p.fill('#q', '');
   await p.click('#roleBtn');

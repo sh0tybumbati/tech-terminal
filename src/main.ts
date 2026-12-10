@@ -2,6 +2,7 @@ import './styles.css';
 import { $, toast } from './util';
 import { openDetail } from './views/detail';
 import { state, gate, hooks, expireHolds } from './state';
+import { startIdleGuard } from './idle';
 import { backend, startBackend } from './backend';
 import { renderBoard, tick } from './board';
 import { setStatus, updateAdmin, updateFavBadge, updateMe, updateMsgBadge, requireUser } from './chrome';
@@ -79,6 +80,7 @@ setInterval(() => { if (state.loaded && expireHolds()) { renderBoard(); refreshM
 const resync = () => { if (state.loaded && state.store === 'supabase' && !isModalOpen() && !document.hidden) void backend.refresh().catch(() => {}); };
 setInterval(resync, 60000);
 document.addEventListener('visibilitychange', resync);
+startIdleGuard(); // team members are signed out after 30 minutes without use
 $<HTMLInputElement>('q').addEventListener('input', (e) => { gate.q = (e.target as HTMLInputElement).value.trim(); gate.sp = 0; renderBoard(); });
 $('board').addEventListener('mouseenter', () => { gate.paused = true; });
 $('board').addEventListener('mouseleave', () => { gate.paused = false; });

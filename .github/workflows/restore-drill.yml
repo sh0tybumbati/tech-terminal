@@ -1,0 +1,54 @@
+name: Restore drill
+
+# Proves the store can be brought back from a backup, on a blank throw-away Postgres (see tools/drill.sh):
+#   * every push that touches the migrations, the tests or the tools: a made-up archive that uses every table;
+#   * every month, and on demand: the newest real nightly backup (needs the secret BACKUP_PASSPHRASE).
+# The real data never leaves the runner, and the log shows counts only.
+on:
+  push:
+    paths: ['tools/**', 'supabase/migrations/**', 'tests/rls.sql', '.github/workflows/restore-drill.yml']
+  schedule:
+    - cron: '0 20 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sample-archive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Make sure psql is there
+        run: command -v psql || (sudo apt-get update -y && sudo apt-get install -y postgresql-client)
+      - name: Drill with a made-up archive
+        run: |
+          set -eu
+          node tools/drill/sample-archive.mjs "$RUNNER_TEMP/sample"
+          tools/drill.sh "$RUNNER_TEMP/sample"
+
+  latest-backup:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Make sure psql is there
+        run: command -v psql || (sudo apt-get update -y && sudo apt-get install -y postgresql-client)
+      - name: Drill with the newest nightly backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -eu
+          id=$(gh run list --workflow backup.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          test -n "$id" || { echo "No successful backup run found."; exit 1; }
+          gh run download "$id" -n store-backup -D "$RUNNER_TEMP/backup"
+          ls "$RUNNER_TEMP/backup" | sed 's/^/found: /'
+          tools/drill.sh "$RUNNER_TEMP"/backup/*.enc

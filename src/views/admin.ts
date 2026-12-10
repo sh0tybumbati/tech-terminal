@@ -11,7 +11,7 @@ import { openSale } from './sale';
 import { openLabels } from './label';
 import { getHoldHours, holdLeft, holdUntil } from '../hold';
 import { REPORT_HEADER, bucketSales, reportRows, topModels, totalsOf, type Period } from '../report';
-import { isFullCode, normalizeCode, slipMatches } from '../passcode';
+import { isFullCode, normalizeCode, passState, slipMatches } from '../passcode';
 import { openPass, passDate } from './pass';
 import { icon } from '../icons';
 import { setDemoRole } from '../backend/local';
@@ -232,8 +232,8 @@ function passesTab() {
   const list = el('div', { class: 'pgrid' });
   const row = (s: Slip) => el('div', { class: 'prow', onclick: () => openPass(s, back) },
     el('div', { class: 'm' }, el('b', {}, s.name + ' · ' + s.brand + ' ' + s.model),
-      el('small', {}, s.code + ' · ' + (s.expiresAt < Date.now() ? 'expired ' : 'until ') + passDate(s.expiresAt) + (claimN[s.id] ? ' · ' + claimN[s.id] + ' claim' + (claimN[s.id] > 1 ? 's' : '') : '') + (s.emailedAt ? ' · emailed' : s.email ? ' · not emailed' : ''))),
-    el('span', { class: 'tag ' + (s.expiresAt < Date.now() ? 'warn' : 'good') }, s.expiresAt < Date.now() ? 'Expired' : 'Valid'));
+      el('small', {}, s.code + ' · ' + (s.voidedAt ? 'void · ' : '') + (s.expiresAt < Date.now() ? 'expired ' : 'until ') + passDate(s.expiresAt) + (claimN[s.id] ? ' · ' + claimN[s.id] + ' claim' + (claimN[s.id] > 1 ? 's' : '') : '') + (s.emailedAt ? ' · emailed' : s.email ? ' · not emailed' : ''))),
+    el('span', { class: 'tag ' + (passState(s) === 'valid' ? 'good' : 'warn') }, s.voidedAt ? 'Void' : s.expiresAt < Date.now() ? 'Expired' : 'Valid'));
   const matches = () => all.filter((s) => slipMatches(s, passQ));
   const draw = () => {
     const f = matches();
@@ -243,11 +243,12 @@ function passesTab() {
       const s = f[0];
       if (!s) verdict.append(el('div', { class: 'verdict bad' }, el('b', {}, 'Not found. '), 'No pass with the number ' + normalizeCode(passQ) + '. Check it was read correctly.'));
       else {
-        const left = Math.ceil((s.expiresAt - Date.now()) / day), ok = left > 0;
+        const left = Math.ceil((s.expiresAt - Date.now()) / day), ok = left > 0 && !s.voidedAt;
         verdict.append(el('div', { class: 'verdict ' + (ok ? 'good' : 'bad') },
-          el('div', {}, el('b', {}, ok ? 'Valid pass' : 'Expired pass'), ` · ${s.code}`),
+          el('div', {}, el('b', {}, s.voidedAt ? 'VOID pass' : ok ? 'Valid pass' : 'Expired pass'), ` · ${s.code}`),
+          s.voidedAt ? el('div', {}, `Voided on ${passDate(s.voidedAt)}${s.voidedBy ? ' by ' + s.voidedBy : ''}. This sale was cancelled or returned: do not give warranty service.`) : null,
           el('div', {}, `${s.name} bought the ${s.brand} ${s.model}${s.storage ? ' ' + s.storage : ''}${s.imei ? ' (IMEI ' + s.imei + ')' : ''}`),
-          el('div', {}, ok ? `Covered until ${passDate(s.expiresAt)} (${left} day${left === 1 ? '' : 's'} left, ${s.label})` : `Cover ended on ${passDate(s.expiresAt)} (${s.label})`),
+          s.voidedAt ? null : el('div', {}, ok ? `Covered until ${passDate(s.expiresAt)} (${left} day${left === 1 ? '' : 's'} left, ${s.label})` : `Cover ended on ${passDate(s.expiresAt)} (${s.label})`),
           claimN[s.id] ? el('div', {}, `${claimN[s.id]} claim${claimN[s.id] > 1 ? 's' : ''} logged so far`) : null,
           el('button', { class: 'btn sm', style: 'margin-top:8px', onclick: () => openPass(s, back) }, 'Open the pass')));
       }
@@ -324,14 +325,15 @@ function teamTab() {
     el('div', { class: 'pgrid' }, team.map((m) => {
       const me = m.email.startsWith('you') || m.id === state.myId;
       return el('div', { class: 'prow', style: 'cursor:default' },
-        el('div', { class: 'm' }, el('b', {}, m.name || m.email), el('small', {}, (m.name ? m.email + ' · ' : 'No profile yet · ') + (m.role === 'owner' ? 'Owner' : 'Staff'))),
+        el('div', { class: 'm' }, el('b', {}, m.name || m.email), el('small', {}, (m.name ? m.email + ' · ' : 'No profile yet · ') + (m.role === 'owner' ? 'Owner' : 'Staff') + (m.twoStep === undefined ? '' : m.twoStep ? ' · two-step on' : ' · two-step off'))),
         me ? el('small', { style: 'color:var(--mut)' }, 'You')
           : el('div', { class: 'a' },
+            m.twoStep ? confirmBtn('Reset two-step', 'ghost', async () => { try { await backend.resetMfa(m.email); team = await backend.team(); toast('Two-step sign-in was reset. They can turn it on again.'); openAdmin(true); } catch (e) { toast((e as Error).message); } }) : null,
             el('button', { class: 'btn sec sm', onclick: () => { void change(m, m.role !== 'owner'); } }, m.role === 'owner' ? 'Make staff' : 'Make owner'),
             confirmBtn('Remove', 'ghost', async () => { try { await backend.setAdmin(m.email, false); team = await backend.team(); toast('Removed from the team.'); openAdmin(true); } catch (e) { toast((e as Error).message); } })));
     })),
     el('div', { class: 'sec-h' }, 'Add a teammate'),
-    el('p', { class: 'sub' }, 'They need to have signed in to the store once. Staff can manage stock, answer customers and sell phones. They cannot remove phones, see cost prices or margin, export the stock, or change the team. Owners can do everything.'),
+    el('p', { class: 'sub' }, 'They need to have signed in to the store once. If a teammate loses the phone with their authenticator app, use “Reset two-step” next to their name; if you lose yours, use a recovery code (or ask another owner). Staff can manage stock, answer customers and sell phones. They cannot remove phones, see cost prices or margin, export the stock, or change the team. Owners can do everything.'),
     el('div', { style: 'display:flex;gap:8px' }, email, role, add), err,
     state.mode === 'local' ? el('div', { class: 'note', style: 'margin-top:14px' }, 'Demo: see what a staff member sees. ', el('button', { class: 'btn ghost sm', onclick: () => { setDemoRole('staff'); } }, 'Try the staff view')) : null));
 }

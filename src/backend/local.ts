@@ -155,6 +155,19 @@ export const localBackend: Backend = {
     logActivity('issued a warranty pass', l.brand + ' ' + l.model, slip.code + ' for ' + name);
     return slip;
   },
+  async voidSlip(id, reason, note, relist) {
+    const all = lsGet<Slip[]>('pg-slips', []);
+    const s = all.find((x) => x.id === id);
+    if (!s) throw new Error('Pass not found');
+    if (s.voidedAt) throw new Error('This pass is already void');
+    if (!state.isOwner && Date.now() - s.soldAt > 24 * 3600_000) throw new Error('Only an owner can void a sale that is more than 24 hours old');
+    s.voidedAt = Date.now(); s.voidReason = reason; s.voidNote = note.trim().slice(0, 300) || undefined; s.voidedBy = state.profiles[state.myId]?.name || 'You (demo admin)';
+    lsSet('pg-slips', all);
+    const l = s.listingId ? state.listings.find((x) => x.id === s.listingId) : undefined;
+    if (relist && l && l.status === 'sold' && !all.some((o) => o.listingId === s.listingId && o.id !== s.id && !o.voidedAt)) await localBackend.save({ ...l, status: 'active', soldAt: undefined, holdUntil: undefined });
+    logActivity('voided a warranty pass', s.brand + ' ' + s.model, s.code + ' (' + reason + ')');
+    return s;
+  },
   async claims(slipId) { return lsGet<Claim[]>('pg-claims', []).filter((c) => c.slipId === slipId).sort((a, b) => b.at - a.at); },
   async claimCounts() { const out: Record<string, number> = {}; for (const c of lsGet<Claim[]>('pg-claims', [])) out[c.slipId] = (out[c.slipId] ?? 0) + 1; return out; },
   async addClaim(slipId, note) {
@@ -173,6 +186,10 @@ export const localBackend: Backend = {
   async mfaActivate() { /* demo */ },
   async mfaVerify() { /* demo */ },
   async mfaDisable() { /* demo */ },
+  async mfaRecoveryCodes() { throw new Error('Two-step sign-in is not available in the offline demo.'); },
+  async mfaRecoveryLeft() { return 0; },
+  async mfaRecover() { return false; },
+  async resetMfa() { throw new Error('Two-step sign-in is not available in the offline demo.'); },
   async emailSlip() { return { sent: false, reason: 'Email is not available in the demo. On the live store it sends the pass to the buyer.' }; },
   async activity() { return lsGet<ActivityEntry[]>('pg-activity', []); },
   async team() { return [{ id: DEMO_ADMIN, email: 'you (demo)', name: state.profiles[state.myId]?.name, role: state.isOwner ? 'owner' as const : 'staff' as const }]; },

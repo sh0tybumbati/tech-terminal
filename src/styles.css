@@ -540,3 +540,15 @@ label.chk{display:inline-flex;align-items:center;gap:4px;margin:3px 14px 3px 0}
 .alertprefs{display:flex;flex-wrap:wrap;gap:2px 14px;margin:6px 0 4px;font-size:13px;color:var(--steel)}
 .hrow label{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--navy)}
 .vrow a{color:var(--navy);font-weight:600}
+
+/* void sale: a red stamp across the pass, the colours dulled */
+.pass{position:relative}
+.pass.void .pmain,.pass.void .pstub{filter:grayscale(.85) brightness(.8)}
+.pass .pvoid{position:absolute;inset:0;z-index:2;display:grid;place-items:center;pointer-events:none;font:800 clamp(48px,12vw,96px)/1 Inter,system-ui,sans-serif;letter-spacing:.12em;color:#ff4d4d;text-shadow:0 0 0 #000;opacity:.9;transform:rotate(-12deg);-webkit-text-stroke:3px #ff4d4d;-webkit-text-fill-color:transparent}
+@media print{.pass .pvoid{-webkit-text-stroke:3px #c00}}
+
+.rcodes{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}
+.rcodes code{display:block;text-align:center;padding:10px 6px;border:1px dashed var(--line2);border-radius:10px;font:700 16px ui-monospace,Menlo,monospace;letter-spacing:2px;background:#fff}
+.recline{margin-bottom:8px}
+
+.idlebar{position:fixed;left:12px;right:12px;bottom:14px;margin:0 auto;max-width:520px;z-index:90;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:14px;background:#001e33;color:#fff;border:2px solid var(--amber,#FF9505);box-shadow:0 8px 28px #0006;font-size:14px}

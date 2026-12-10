@@ -53,6 +53,9 @@ try {
   await p.locator('.modal .prow').first().locator('button:text-is("Sold")').click(); await scan('sale dialog', '#modal');
   await p.selectOption('.modal select[aria-label="Buyer"]', 'walk'); await p.fill('.modal input[placeholder="Buyer’s name"]', 'Maria Santos');
   await p.click('.modal button:text-is("Sell and issue pass")'); await p.waitForSelector('.modal .pass'); await scan('warranty pass', '#modal');
+  await p.click('.modal button:text-is("Void or return this sale")'); await scan('void a sale dialog', '#modal');
+  await p.click('.modal button:text-is("Void the sale")'); await p.click('.modal button:text-is("Tap again to confirm")');
+  await p.waitForSelector('.modal .pass.void'); await scan('void warranty pass', '#modal');
   await p.keyboard.press('Escape');
   await p.click('#sellBtn'); await scan('add a phone', '#modal');
   const png = Buffer.from(await p.evaluate(() => { const k = document.createElement('canvas'); k.width = 600; k.height = 400; const g = k.getContext('2d'); g.fillStyle = '#36c'; g.fillRect(0, 0, 600, 400); return k.toDataURL('image/png').split(',')[1]; }), 'base64');
