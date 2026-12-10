@@ -50,12 +50,15 @@ export function lsGet<T>(k: string, d: T): T {
 export function lsSet(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } }
 
 let toastTimer: number | undefined;
-export function toast(msg: string) {
+/** A short message at the bottom of the page. With `undo`, it carries one button (and stays a little longer) for taking the action back. */
+export function toast(msg: string, undo?: { label: string; run: () => void | Promise<void> }) {
   const t = $('toast');
   t.textContent = msg;
+  t.classList.toggle('act', !!undo);
+  if (undo) t.append(el('button', { class: 'tbtn', onclick: () => { t.classList.remove('show'); void undo.run(); } }, undo.label));
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => t.classList.remove('show'), 4500);
+  toastTimer = window.setTimeout(() => t.classList.remove('show'), undo ? 9000 : 4500);
 }
 
 export const newId = (prefix: string) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

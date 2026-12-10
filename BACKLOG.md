@@ -6,7 +6,7 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 
 ### Safety of the business data (do first)
 - [ ] V1 Nightly backup: a scheduled GitHub Action exports listings, slips, profiles and chats to a private artifact (the free Supabase plan has no backups). Needs the secret key added as a GitHub Actions secret (owner).
-- [ ] V2 "Recently removed": removing a phone or a conversation is a soft delete kept 30 days, with Restore in Manage store (protects against a mis-tap; bulk Remove makes this more likely).
+- [x] V2 Recently removed: removing a phone hides it for 30 days (Undo in the toast, Restore or Delete in Manage store → Removed); chats, hearts and IMEI/cost stay attached. Conversations are not covered (only phones)
 - [ ] V3 Admin two-factor sign-in (Supabase TOTP) and RLS that requires it for admin writes; plus Dependabot for dependency updates.
 - [ ] V4 Roles: owner vs staff. Staff cannot remove phones, change the team, see cost price/margin or export the CSV.
 

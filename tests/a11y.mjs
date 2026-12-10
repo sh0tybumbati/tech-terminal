@@ -39,7 +39,7 @@ try {
   await p.click('#roleBtn'); await p.waitForTimeout(300);
   await p.click('#msgBtn'); await scan('inbox (admin)', '#modal'); await p.click('.modal .chatrow'); await scan('chat (admin, quick replies)', '#modal'); await p.keyboard.press('Escape');
   await p.click('#adminBtn'); await p.waitForTimeout(700); await scan('manage store: stock', '#modal');
-  for (const t of ['Passes', 'Team', 'Activity']) { await p.click(`.modal .tab:text-is("${t}")`); await p.waitForTimeout(400); await scan('manage store: ' + t.toLowerCase(), '#modal'); }
+  for (const t of ['Passes', 'Removed', 'Team', 'Activity']) { await p.click(`.modal .tab:text-is("${t}")`); await p.waitForTimeout(400); await scan('manage store: ' + t.toLowerCase(), '#modal'); }
   await p.click('.modal .tab:text-is("Stock")');
   await p.locator('.modal .prow input.sel').nth(0).check(); await p.click('.modal .bulkbar button:text-is("Print labels")'); await scan('shelf labels', '#modal');
   await p.screenshot({ path: process.env.SHOT || '/tmp/labels.png' });

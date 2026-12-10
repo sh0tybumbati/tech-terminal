@@ -143,3 +143,7 @@ Payments (GCash/Maya/PayMongo – needs a business account + legal review), IMEI
 
 ## Background photo
 `public/terminal.webp` is "Nearly empty international departures area at PEK amid the COVID-19 pandemic" from Wikimedia Commons, released CC0 (no credit required). It was resized to 1900 px, lightly brightened and compressed (about 215 KB). The page blurs it with `.tblur` (backdrop-filter, in `src/styles.css`); change the blur strength or the dark blue wash there. To swap the photo, replace the file and keep it under about 250 KB.
+
+
+## Removing phones
+Remove is a soft delete (`listings.removed_at`). Customers and visitors cannot read removed rows (RLS); admins can, and see them under Manage store → Removed for 30 days. `purge_removed()` deletes them for good (the page then deletes the stored photos); opening the Removed tab purges anything older than 30 days. Customers poll the stock every 60 s and on tab focus because a hidden row sends them no live event.

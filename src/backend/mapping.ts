@@ -4,7 +4,7 @@ import type { Listing, Message, Profile, SavedSearch, Filters, Slip, Thread } fr
 export interface ListingRow {
   id: string; brand: string; model: string; year: number | null; storage: string; price: number;
   prev_price: number | null; condition: string; battery: number | null; color: string | null; notes: string | null;
-  tested: boolean; unlocked: boolean; has_box: boolean; status: string; warranty?: string | null; sample?: boolean;
+  tested: boolean; unlocked: boolean; has_box: boolean; status: string; warranty?: string | null; sample?: boolean; removed_at?: string | null;
   created_at: string; updated_at?: string; listing_photos?: { path: string; position: number }[] | null;
 }
 export interface ProfileRow { id: string; name: string; color: string | null; created_at: string }
@@ -35,7 +35,7 @@ export function rowToListing(r: ListingRow): Listing {
     color: r.color ?? undefined, notes: r.notes ?? undefined,
     tested: r.tested, unlocked: r.unlocked, box: r.has_box, status: r.status === 'sold' ? 'sold' : r.status === 'reserved' ? 'reserved' : 'active', warranty: r.warranty || undefined,
     createdAt: ms(r.created_at), updatedAt: r.updated_at ? ms(r.updated_at) : undefined,
-    np: r.listing_photos?.length ?? 0, sample: r.sample || undefined,
+    np: r.listing_photos?.length ?? 0, sample: r.sample || undefined, removedAt: r.removed_at ? ms(r.removed_at) : undefined,
   };
 }
 

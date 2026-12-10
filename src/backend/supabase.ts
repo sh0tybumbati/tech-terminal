@@ -30,10 +30,12 @@ const photoUrl = (path: string) => db().storage.from(PHOTO_BUCKET).getPublicUrl(
 async function loadListings() {
   const rows = must(await db().from('listings').select('*, listing_photos(path, position)').order('created_at', { ascending: false })) as ListingRow[];
   photoPaths = {};
-  state.listings = rows.map((r) => {
+  const all = rows.map((r) => {
     photoPaths[r.id] = (r.listing_photos ?? []).slice().sort((a, b) => a.position - b.position).map((p) => p.path);
     return rowToListing({ ...r, listing_photos: photoPaths[r.id].map((path, position) => ({ path, position })) });
   });
+  state.listings = all.filter((l) => !l.removedAt);
+  state.removed = all.filter((l) => l.removedAt); // only the team's own queries ever return these (RLS)
 }
 /** A customer reads their own profile; staff read every customer's (to answer them). Visitors have none. */
 async function loadProfiles() {
@@ -180,11 +182,22 @@ export const supabaseBackend: Backend = {
     refreshAll();
   },
   async remove(l) {
-    must(await db().from('listings').delete().eq('id', l.id));
-    await removePhotos(photoPaths[l.id] ?? []);
+    must(await db().from('listings').update({ removed_at: new Date().toISOString() }).eq('id', l.id));
     await loadListings();
     refreshAll();
   },
+  async restore(l) {
+    must(await db().from('listings').update({ removed_at: null }).eq('id', l.id));
+    await loadListings();
+    refreshAll();
+  },
+  async purgeRemoved(ids) {
+    const paths = must(await db().rpc('purge_removed', ids ? { ids } : {})) as string[] | null;
+    await removePhotos(paths ?? []);
+    await loadListings();
+    refreshAll();
+  },
+  async refresh() { await loadListings(); refreshAll(); },
   async setPhotos(listingId, imgs) {
     const keep: string[] = [];
     for (const src of imgs) {

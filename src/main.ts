@@ -2,7 +2,7 @@ import './styles.css';
 import { $, toast } from './util';
 import { openDetail } from './views/detail';
 import { state, gate, hooks } from './state';
-import { startBackend } from './backend';
+import { backend, startBackend } from './backend';
 import { renderBoard, tick } from './board';
 import { setStatus, updateAdmin, updateFavBadge, updateMe, updateMsgBadge, requireUser } from './chrome';
 import { isModalOpen, closeModal, trapTab } from './modal';
@@ -67,6 +67,10 @@ document.addEventListener('keydown', (e) => {
 // board timer + search box + pause on hover
 setInterval(tick, 100);
 setInterval(() => { if (state.loaded && !isModalOpen()) renderBoard(); }, 60000);
+// A phone the store hides sends customers no live event (they can no longer read the row), so re-read the stock now and then
+const resync = () => { if (state.loaded && state.store === 'supabase' && !isModalOpen() && !document.hidden) void backend.refresh().catch(() => {}); };
+setInterval(resync, 60000);
+document.addEventListener('visibilitychange', resync);
 $<HTMLInputElement>('q').addEventListener('input', (e) => { gate.q = (e.target as HTMLInputElement).value.trim(); gate.sp = 0; renderBoard(); });
 $('board').addEventListener('mouseenter', () => { gate.paused = true; });
 $('board').addEventListener('mouseleave', () => { gate.paused = false; });

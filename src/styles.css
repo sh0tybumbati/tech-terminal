@@ -364,3 +364,7 @@ header .btn.ghost{background:var(--glass);border-color:var(--gline);color:var(--
   body.printing-labels .label{border:1px dashed #555;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body.printing-labels .acts,body.printing-labels .modal>h2,body.printing-labels .modal>.sub{display:none!important}
 }
+
+#toast.act{pointer-events:auto}
+#toast .tbtn{margin-left:6px;border:0;background:transparent;color:var(--amber);font-weight:700;cursor:pointer;padding:4px 8px;border-radius:8px}
+#toast .tbtn:hover{background:#ffffff1f}

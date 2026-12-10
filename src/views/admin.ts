@@ -1,7 +1,7 @@
 // Store admin: one shared stock list and the team. Customer conversations live in the Messages list.
 import type { ActivityEntry, Listing, PrivateInfo, Slip, TeamMember } from '../types';
 import { downloadText, stockCsv } from '../csv';
-import { state } from '../state';
+import { REMOVED_KEEP_MS, state } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
 import { closeModal, confirmBtn, isModalOpen, show } from '../modal';
@@ -12,7 +12,7 @@ import { openLabels } from './label';
 import { openPass, passDate } from './pass';
 import { icon } from '../icons';
 
-type Tab = 'stock' | 'passes' | 'team' | 'activity';
+type Tab = 'stock' | 'passes' | 'removed' | 'team' | 'activity';
 let tab: Tab = 'stock';
 let stockView: 'all' | 'sale' | 'sold' = 'all';
 let stockQ = '';
@@ -29,12 +29,12 @@ export function openAdmin(silent?: boolean) {
   const ae = document.activeElement as HTMLInputElement | null;
   const refocus = silent && ae?.id === 'stockQ' ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
   const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
-  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } if (t === 'passes') { slips = null; void loadSlips(); } openAdmin(true); } }, label);
+  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'removed' && state.removed.some((l) => Date.now() - (l.removedAt ?? 0) > REMOVED_KEEP_MS)) void backend.purgeRemoved().catch(() => {}); if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } if (t === 'passes') { slips = null; void loadSlips(); } openAdmin(true); } }, label);
   show([
     el('h2', {}, 'Manage store'),
     el('p', { class: 'sub' }, 'Everyone on the team manages the same stock. Customers only ever see “Tech Terminal”.'),
-    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
-    tab === 'stock' ? stockTab() : tab === 'passes' ? passesTab() : tab === 'team' ? teamTab() : activityTab(),
+    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('removed', 'Removed' + (state.removed.length ? ' (' + state.removed.length + ')' : '')), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
+    tab === 'stock' ? stockTab() : tab === 'passes' ? passesTab() : tab === 'removed' ? removedTab() : tab === 'team' ? teamTab() : activityTab(),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { fit: true, live: () => openAdmin(true), silent });
   const body = document.querySelector<HTMLElement>('#modal .scrollbody');
@@ -118,7 +118,7 @@ function stockTab() {
       el('button', { class: 'btn sec sm', onclick: () => openLabels([...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x)) }, 'Print labels'),
       bulk('Release hold', (l) => backend.save({ ...l, status: 'active' }), 'back on sale'),
       bulk('Mark sold (no pass)', (l) => backend.save({ ...l, status: 'sold', soldAt: Date.now() }), 'marked sold'),
-      confirmBtn('Remove', 'danger', async () => { const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x); for (const l of ls) await backend.remove(l); selected.clear(); toast(`${ls.length} removed.`); openAdmin(true); }),
+      confirmBtn('Remove', 'danger', async () => { const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x); for (const l of ls) await backend.remove(l); selected.clear(); toast(`${ls.length} removed.`, { label: 'Undo', run: async () => { for (const l of ls) await backend.restore(l); } }); openAdmin(true); }),
       el('button', { class: 'linkbtn', onclick: () => { selected.clear(); openAdmin(true); } }, 'Clear'));
     const vis = rowsVisible();
     allBox.checked = vis.length > 0 && vis.every((r) => selected.has(r.dataset.id!));
@@ -154,7 +154,7 @@ function stockTab() {
     none,
     shown.length ? el('div', { class: 'pgrid' }, shown.map(row)) : el('div', { class: 'empty-s' }, all.length ? 'Nothing here.' : 'No phones yet. Tap “Add a phone” to put the first one on the board.'),
     samples.length ? el('div', { class: 'note', style: 'margin-top:14px' }, `${samples.length} sample phone${samples.length > 1 ? 's are' : ' is'} still in the stock (placeholders, not real phones). `,
-      confirmBtn('Remove all samples', 'ghost', async () => { for (const l of samples) await backend.remove(l); toast('Sample phones removed.'); openAdmin(true); })) : null));
+      confirmBtn('Remove all samples', 'ghost', async () => { for (const l of samples) await backend.remove(l); toast('Sample phones removed.', { label: 'Undo', run: async () => { for (const l of samples) await backend.restore(l); } }); openAdmin(true); })) : null));
 }
 
 // A late answer must not reopen a dialog the person already closed, nor start the same load twice.
@@ -176,6 +176,19 @@ function passesTab() {
     slips.length ? el('div', { class: 'pgrid' }, slips.map((s) => el('div', { class: 'prow', onclick: () => openPass(s, back) },
       el('div', { class: 'm' }, el('b', {}, s.name + ' · ' + s.brand + ' ' + s.model), el('small', {}, s.code + ' · until ' + passDate(s.expiresAt) + (s.emailedAt ? ' · emailed' : s.email ? ' · not emailed' : ' · no email'))),
       el('span', { class: 'tag' }, 'View')))) : el('div', { class: 'empty-s' }, 'No passes yet. Selling a phone (the Sold button) issues one for the buyer.')));
+}
+
+/** Phones the team removed: restorable for 30 days, then deleted for good. */
+function removedTab() {
+  const left = (l: Listing) => Math.max(0, Math.ceil((REMOVED_KEEP_MS - (Date.now() - (l.removedAt ?? 0))) / 86400000));
+  return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
+    el('div', { class: 'sec-h' }, 'Recently removed'),
+    el('p', { class: 'hint', style: 'margin:0 0 10px' }, 'Customers cannot see these. Restore one to put it back on the board exactly as it was; after 30 days it is deleted for good.'),
+    state.removed.length ? el('div', { class: 'pgrid' }, state.removed.map((l) => el('div', { class: 'prow', style: 'cursor:default' },
+      el('div', { class: 'm' }, el('b', {}, l.brand + ' ' + l.model + ' · ' + l.storage), el('small', {}, money(l.price) + ' · removed ' + ago(l.removedAt ?? Date.now()) + ' · ' + left(l) + ' day' + (left(l) === 1 ? '' : 's') + ' left')),
+      el('div', { style: 'display:flex;gap:6px;flex:none' },
+        el('button', { class: 'btn sm', onclick: async () => { await backend.restore(l); toast('Restored. It is back on the board.'); } }, 'Restore'),
+        confirmBtn('Delete', 'danger', async () => { await backend.purgeRemoved([l.id]); toast('Deleted for good.'); }))))) : el('div', { class: 'empty-s' }, 'Nothing removed. When you remove a phone it waits here, so a slip of the finger is never the end of it.')));
 }
 
 let loadingActivity = false;

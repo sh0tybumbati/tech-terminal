@@ -1,6 +1,8 @@
 import type { Filters, Listing, Message, Profile, SavedSearch, Thread } from './types';
 
 export const CYCLE_MS = 8000;
+/** How long a removed phone can still be restored. */
+export const REMOVED_KEEP_MS = 30 * 24 * 3600 * 1000;
 
 export const F0 = (): Filters => ({ min: '', max: '', conds: [], batt: '', unlocked: false, tested: false, photos: false, storage: '', brand: '', sort: 'new' });
 
@@ -9,6 +11,8 @@ export interface PanelState { brand: string | null; page: number; t0: number; ho
 /** All mutable app data lives here so modules can share it (ES module bindings are read-only for importers). */
 export const state = {
   listings: [] as Listing[],
+  /** Phones the team removed in the last 30 days (admins only; customers' stock never includes them). */
+  removed: [] as Listing[],
   loaded: false,
   seen: false,
   prevIds: new Set<string>(),

@@ -50,7 +50,7 @@ do $t$
 declare
   a uuid := gen_random_uuid(); a2 uuid := gen_random_uuid(); b uuid := gen_random_uuid();
   c uuid := gen_random_uuid(); d uuid := gen_random_uuid();
-  lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
+  lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); lst4 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
   n int; s text;
 begin
   insert into auth.users (id, aud, role, email) values
@@ -293,6 +293,28 @@ begin
   n := pg_temp.w(c, format($q$update public.warranty_slips set warranty_days = 3650 where listing_id = %L$q$, lst3));
   perform pg_temp.rec('a customer cannot stretch their own warranty', n = -1 or n = 0, 'rows ' || n);
   perform pg_temp.rec('the issue is in the activity log', exists (select 1 from public.admin_log where action = 'issued a warranty pass' and admin_id = a));
+
+  -- ============ 6b. recently removed ============
+  perform pg_temp.w(a, format($q$insert into public.listings (id, brand, model, storage, price, condition) values (%L, 'Apple', 'iPhone Removable', '128GB', 20000, 'B')$q$, lst4));
+  perform pg_temp.w(a, format($q$insert into public.listing_photos (listing_id, path, position) values (%L, %L, 0)$q$, lst4, lst4 || '/x.jpg'));
+  perform pg_temp.rec('before removal a customer and a visitor see the phone', pg_temp.c(c, format('select count(*) from public.listings where id = %L', lst4)) = 1 and pg_temp.c(null, format('select count(*) from public.listings where id = %L', lst4)) = 1);
+  n := pg_temp.w(c, format($q$update public.listings set removed_at = now() where id = %L$q$, lst4));
+  perform pg_temp.rec('a customer cannot remove a phone', n = -1 or n = 0, 'rows ' || n);
+  n := pg_temp.w(a, format($q$update public.listings set removed_at = now() where id = %L$q$, lst4));
+  perform pg_temp.rec('an admin removes a phone', n = 1, 'rows ' || n);
+  perform pg_temp.rec('customers and visitors no longer see it', pg_temp.c(c, format('select count(*) from public.listings where id = %L', lst4)) = 0 and coalesce(pg_temp.c(null, format('select count(*) from public.listings where id = %L', lst4)), 0) = 0);
+  perform pg_temp.rec('...nor its photos', pg_temp.c(c, format('select count(*) from public.listing_photos where listing_id = %L', lst4)) = 0 and coalesce(pg_temp.c(null, format('select count(*) from public.listing_photos where listing_id = %L', lst4)), 0) = 0);
+  perform pg_temp.rec('every admin still sees it, with its photos', pg_temp.c(a2, format('select count(*) from public.listings where id = %L', lst4)) = 1 and pg_temp.c(a2, format('select count(*) from public.listing_photos where listing_id = %L', lst4)) = 1);
+  n := pg_temp.c(c, $q$select count(*) from (select public.purge_removed()) x$q$);
+  perform pg_temp.rec('a customer cannot purge', n = -1, coalesce(current_setting('t.err', true), ''));
+  n := pg_temp.c(a, $q$select count(*) from (select public.purge_removed()) x$q$);
+  perform pg_temp.rec('the 30-day purge leaves a fresh removal alone', n = 1 and exists (select 1 from public.listings where id = lst4));
+  perform pg_temp.w(a, format($q$update public.listings set removed_at = null where id = %L$q$, lst4));
+  perform pg_temp.rec('restoring puts it back for customers', pg_temp.c(c, format('select count(*) from public.listings where id = %L', lst4)) = 1);
+  perform pg_temp.w(a, format($q$update public.listings set removed_at = now() - interval '31 days' where id = %L$q$, lst4));
+  perform pg_temp.c(a, $q$select count(*) from (select public.purge_removed()) x$q$);
+  perform pg_temp.rec('after 30 days the purge deletes it for good (photos too)', not exists (select 1 from public.listings where id = lst4) and not exists (select 1 from public.listing_photos where listing_id = lst4));
+  perform pg_temp.rec('removal, restore and purge are in the activity log', (select count(*) from public.admin_log where action in ('removed', 'restored', 'deleted for good') and subject = 'Apple iPhone Removable') = 4); -- removed, restored, removed again, deleted
 
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',

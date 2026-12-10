@@ -6,11 +6,12 @@ import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
 import { seedDemo } from '../demo';
 import { lsGet, lsSet, newId } from '../util';
+import { REMOVED_KEEP_MS } from '../state';
 
 /** The demo's one admin, as seen by customers' threads. */
 export const DEMO_ADMIN = 'demo-admin';
 
-const persistListings = () => lsSet('pg-local', state.listings);
+const persistListings = () => { lsSet('pg-local', state.listings); lsSet('pg-removed', state.removed); };
 const persistChat = () => { lsSet('pg-threads', state.threads.map(threadToRow)); lsSet('pg-messages', Object.values(state.messages).flat()); };
 const rebuildThreads = () => { state.threads = buildThreads(state.threads.map(threadToRow), state.messages, viewer()); };
 const chatChanged = () => { persistChat(); hooks.updateMsgBadge(); refreshModal(); };
@@ -46,10 +47,32 @@ export const localBackend: Backend = {
   async remove(l) {
     logActivity('removed', l.brand + ' ' + l.model, 'PHP ' + l.price);
     state.listings = state.listings.filter((x) => x.id !== l.id);
+    state.removed = [{ ...l, removedAt: Date.now() }, ...state.removed.filter((x) => x.id !== l.id)];
     persistListings();
     hooks.renderAll();
     refreshModal();
   },
+  async restore(l) {
+    logActivity('restored', l.brand + ' ' + l.model, 'PHP ' + l.price);
+    state.removed = state.removed.filter((x) => x.id !== l.id);
+    const back = { ...l }; delete back.removedAt;
+    state.listings = state.listings.filter((x) => x.id !== l.id).concat(back);
+    persistListings();
+    hooks.renderAll();
+    refreshModal();
+  },
+  async purgeRemoved(ids) {
+    const gone = state.removed.filter((x) => (ids ? ids.includes(x.id) : Date.now() - (x.removedAt ?? 0) > REMOVED_KEEP_MS));
+    if (!gone.length) return;
+    for (const l of gone) logActivity('deleted for good', l.brand + ' ' + l.model, 'PHP ' + l.price);
+    state.removed = state.removed.filter((x) => !gone.includes(x));
+    const m = lsGet<Record<string, string[]>>('pg-photos', {});
+    for (const l of gone) delete m[l.id];
+    lsSet('pg-photos', m);
+    persistListings();
+    refreshModal();
+  },
+  async refresh() { /* everything is already in this browser */ },
   async setPhotos(id, arr) {
     const m = lsGet<Record<string, string[]>>('pg-photos', {});
     if (arr.length) m[id] = arr; else delete m[id];
@@ -150,6 +173,7 @@ export function startLocal() {
   let listings = lsGet<typeof state.listings | null>('pg-local', null);
   if (!listings) { listings = seedDemo(); lsSet('pg-local', listings); }
   state.listings = listings;
+  state.removed = lsGet<typeof state.listings>('pg-removed', []);
   state.loaded = true;
   let me = lsGet<string | null>('pg-me', null);
   if (!me) { me = 'u' + Math.random().toString(36).slice(2); lsSet('pg-me', me); }

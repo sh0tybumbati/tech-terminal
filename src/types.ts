@@ -17,6 +17,8 @@ export interface Listing {
   status: 'active' | 'reserved' | 'sold'; // reserved = on hold for a customer
   warranty?: string;
   soldAt?: number;
+  /** Set when the team removed it; it stays restorable for 30 days. Only the team ever receives such phones. */
+  removedAt?: number;
   createdAt: number;
   updatedAt?: number;
   np?: number; // number of photos
@@ -68,7 +70,13 @@ export interface PrivateInfo { imei?: string; cost?: number; note?: string }
 export interface Backend {
   // stock (admins only)
   save(l: Listing): Promise<void>;
+  /** Hides the phone from customers. The team can restore it for 30 days; after that it is deleted for good. */
   remove(l: Listing): Promise<void>;
+  restore(l: Listing): Promise<void>;
+  /** Deletes removed phones for good: the given ones, or (no ids) those removed more than 30 days ago. */
+  purgeRemoved(ids?: string[]): Promise<void>;
+  /** Re-reads the stock from the server (a hidden phone sends customers no live event, so they poll). */
+  refresh(): Promise<void>;
   setPhotos(id: string, imgs: string[]): Promise<void>;
   getPhotos(id: string): Promise<string[]>;
   /** IMEI, cost and an internal note: admins only (a separate table the database hides from everyone else). */

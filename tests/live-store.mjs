@@ -240,10 +240,34 @@ try {
   await p1.click('.modal >> text=Remove');
   await p1.click('.modal button:text-is("Tap again to confirm")');
   await p1.waitForFunction(() => /Phone removed/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
+  // removing only hides it: customers lose sight of it, the team can restore it, the photo stays until it is deleted for good
+  const pub0 = createClient(url, pub, { auth: { persistSession: false } });
+  assert.equal((await one(svc.from('listings').select('removed_at').eq('id', listingId)))[0]?.removed_at != null, true, 'listing is marked removed, not deleted');
+  assert.equal((await one(pub0.from('listings').select('id').eq('id', listingId))).length, 0, 'visitors cannot see a removed phone');
+  assert.equal((await one(cc.from('listings').select('id').eq('id', listingId))).length, 0, 'customers cannot see a removed phone');
+  assert((await svc.storage.from('listing-photos').list(listingId)).data?.length > 0, 'the photo is kept while it can still be restored');
+  await p1.waitForFunction(() => /Phone removed/.test(document.getElementById('toast').textContent) && !!document.querySelector('#toast .tbtn'), null, { timeout: 5000 });
+  step('removed: hidden from customers, kept for the team');
+  await p1.click('#adminBtn'); await p1.click('.modal .tab:has-text("Removed")');
+  await p1.locator('.modal .prow', { hasText: model }).locator('button:text-is("Restore")').click();
+  await p1.waitForTimeout(1200);
+  assert.equal((await one(cc.from('listings').select('id').eq('id', listingId))).length, 1, 'restoring puts it back for customers');
+  step('restored from Removed');
+  await p1.click('.modal button.tab:has-text("Stock")').catch(() => {});
+  await p1.keyboard.press('Escape');
+  await p1.click('#adminBtn');
+  await p1.locator('.modal .prow', { hasText: model }).click();
+  await p1.click('.modal >> text=Remove');
+  await p1.click('.modal button:text-is("Tap again to confirm")');
+  await p1.waitForTimeout(1500);
+  await p1.click('#adminBtn'); await p1.click('.modal .tab:has-text("Removed")');
+  await p1.locator('.modal .prow', { hasText: model }).locator('button:text-is("Delete")').click();
+  await p1.click('.modal button:text-is("Tap again to confirm")');
+  await p1.waitForFunction(() => /Deleted for good/.test(document.getElementById('toast').textContent), null, { timeout: 15000 });
   assert.equal((await one(svc.from('listings').select('id').eq('id', listingId))).length, 0, 'listing deleted');
   assert.equal((await one(svc.from('listing_photos').select('id').eq('listing_id', listingId))).length, 0, 'photo rows deleted');
   assert.equal((await svc.storage.from('listing-photos').list(listingId)).data?.length ?? 0, 0, 'photo files deleted from storage');
-  step('sold, then removed: rows and the stored photo are gone');
+  step('deleted for good: rows and the stored photo are gone');
 
   const realErrs = errs.filter((e) => !/403|406|Failed to load resource/.test(e));
   assert.deepStrictEqual(realErrs, [], 'page errors: ' + JSON.stringify(realErrs));
