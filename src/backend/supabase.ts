@@ -318,6 +318,14 @@ export const supabaseBackend: Backend = {
     if (gone.length) must(await db().from('saved_searches').delete().in('id', gone));
     serverSearchIds = new Set(list.map((s) => s.id));
   },
+  async alertsStatus() {
+    if (!state.myId || state.myId === 'guest') return { supported: false, on: false };
+    const r = await db().from('alert_prefs').select('email_alerts').eq('user_id', uid()).maybeSingle();
+    return { supported: true, on: !!r.data?.email_alerts };
+  },
+  async setAlerts(on) {
+    must(await db().from('alert_prefs').upsert({ user_id: uid(), email_alerts: on }));
+  },
   async deleteMine() {
     const id = uid();
     must(await db().from('profiles').delete().eq('id', id)); // their chats, saved items and contact cascade

@@ -21,7 +21,7 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 ### Customers and shopping
 - [x] V11 Share button opens the phone's own share sheet (Viber, Messenger, etc.) on phones; Copy link elsewhere
 - [x] V12 Holds that expire: Reserve for 24 h / 48 h / 3 days / until released; customers see the time left; the phone goes back on sale by itself
-- [ ] V13 Saved searches and price drops by email (Edge Function on a schedule; needs the SMTP/Resend key).
+- [x] V13 Saved searches and price drops by email (Edge Function on a schedule; needs the SMTP/Resend key). (done: opt-in email alerts; sending stays off until the Resend key is set; see HANDOFF.md)
 - [x] V14 Visit booking: "Pick a time to come by" request that lands in chat (needs the store's hours and address). (a "Book a visit" button on each phone sends the request into the chat; times come from the store hours)
 - [x] V15 Store info page: address, hours, map, payment options (GCash/Maya), how we test, warranty terms (needs the owner's content). (the team fills it in from Visit us > Edit store details; empty until then)
 - [x] V16 Taglish/Filipino toggle for the interface text. (draft wording in src/i18n.ts, to be read by the owner)

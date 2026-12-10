@@ -226,11 +226,19 @@ try {
   // ---- customer deletes their data ----
   await pc.keyboard.press('Escape');
   await pc.click('#me button');
+  await pc.waitForSelector('.modal >> text=Email alerts');
+  await pc.locator('.modal label.chk input').check();
+  await pc.waitForFunction(() => /Email alerts are on/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  assert.equal((await one(svc.from('alert_prefs').select('email_alerts').eq('user_id', C.id)))[0].email_alerts, true, 'the choice is saved');
+  await pc.locator('.modal label.chk input').uncheck();
+  await pc.waitForFunction(() => /Email alerts are off/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
+  step('customer turns email alerts on and off from the account dialog');
   await pc.click('.modal >> text=Delete my profile & data');
   await pc.click('.modal button:text-is("Tap again to confirm")');
   await pc.waitForFunction(() => /Sign in/.test(document.getElementById('me').textContent), null, { timeout: 15000 });
   assert.equal((await one(svc.from('threads').select('id').eq('buyer_id', C.id))).length, 0, 'their conversation is gone');
   assert.equal((await one(svc.from('profiles').select('id').eq('id', C.id))).length, 0, 'their profile is gone');
+  assert.equal((await one(svc.from('alert_prefs').select('user_id').eq('user_id', C.id))).length, 0, 'their alert choice went with their data');
   assert.equal((await one(svc.from('listings').select('id').eq('id', listingId))).length, 1, 'the stock is untouched');
   assert.equal((await one(svc.from('warranty_slips').select('id').eq('listing_id', listingId))).length, 0, 'their warranty pass went with their data');
   step('customer erased their data; the stock stayed');

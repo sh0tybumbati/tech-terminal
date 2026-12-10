@@ -166,6 +166,8 @@ export const localBackend: Backend = {
   async saveShopInfo(s) { state.shop = cleanShop(s); lsSet('pg-shop', state.shop); logActivity('changed the store details', 'Store information'); },
   async quickReplies() { const q = lsGet<[string, string][]>('pg-quick', []); return q.length ? q : null; },
   async saveQuickReplies(list) { lsSet('pg-quick', list); },
+  async alertsStatus() { return { supported: false, on: false }; },
+  async setAlerts() { throw new Error('Email alerts need the live store.'); },
   async mfaStatus() { return { supported: false, enabled: false, stepNeeded: false }; },
   async mfaEnroll() { throw new Error('Two-step sign-in is not available in the offline demo.'); },
   async mfaActivate() { /* demo */ },

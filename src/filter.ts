@@ -1,21 +1,9 @@
 import type { Filters, Listing, Sort } from './types';
 import { money } from './util';
 
-/** Does a listing match the search text and filters? */
-export function passes(l: Listing, qq: string, f: Filters) {
-  const q = qq.toLowerCase();
-  if (q && !(l.brand + ' ' + l.model + ' ' + l.storage + ' ' + l.year + ' ' + (l.color || '')).toLowerCase().includes(q)) return false;
-  if (f.brand && l.brand !== f.brand) return false;
-  if (f.min && l.price < +f.min) return false;
-  if (f.max && l.price > +f.max) return false;
-  if (f.conds.length && !f.conds.includes(l.condition)) return false;
-  if (f.batt && !((l.battery ?? 0) >= +f.batt)) return false;
-  if (f.unlocked && !l.unlocked) return false;
-  if (f.tested && !l.tested) return false;
-  if (f.photos && !((l.np ?? 0) > 0)) return false;
-  if (f.storage && l.storage !== f.storage) return false;
-  return true;
-}
+// The matching rule is shared with the email alerts, so an alert matches exactly what the board shows.
+export { passes } from '../supabase/functions/_shared/alerts';
+
 /** How many filters are set. The sort order is not a filter: it never narrows what is shown. */
 export const filtersActive = (f: Filters) => {
   return [f.brand, f.min, f.max, f.conds.length, f.batt, f.unlocked, f.tested, f.photos, f.storage].filter(Boolean).length;

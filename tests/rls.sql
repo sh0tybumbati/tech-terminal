@@ -409,6 +409,27 @@ begin
   delete from auth.mfa_factors where user_id = a2;
   perform pg_temp.rec('turning it off gives the rights back', pg_temp.c(a2, 'select count(*) from public.admins') >= 2);
 
+  -- ============ 6h. email alert preferences ============
+  n := pg_temp.w(c, format($q$insert into public.alert_prefs (user_id, email_alerts, checked_at, sent_at) values (%L, true, now() - interval '30 days', now())$q$, c));
+  perform pg_temp.rec('a customer can turn email alerts on for themselves', n = 1, coalesce(current_setting('t.err', true), ''));
+  perform pg_temp.rec('the job moments are set by the server, not by the customer', (select checked_at > now() - interval '1 minute' and sent_at is null from public.alert_prefs where user_id = c));
+  n := pg_temp.w(c, format($q$update public.alert_prefs set sent_at = now() - interval '5 days', checked_at = now() - interval '9 days' where user_id = %L$q$, c));
+  perform pg_temp.rec('...and stay that way after an update', (select checked_at > now() - interval '1 minute' and sent_at is null from public.alert_prefs where user_id = c));
+  n := pg_temp.w(b, format($q$insert into public.alert_prefs (user_id, email_alerts) values (%L, true)$q$, c));
+  perform pg_temp.rec('nobody can write someone else''s preferences', n in (-1, 0) or (select count(*) from public.alert_prefs where user_id = c) = 1);
+  perform pg_temp.rec('preferences are private', pg_temp.c(b, 'select count(*) from public.alert_prefs') = 0 and pg_temp.c(a, 'select count(*) from public.alert_prefs') = 0 and pg_temp.c(c, 'select count(*) from public.alert_prefs') = 1);
+  perform pg_temp.rec('a visitor cannot read them', coalesce(pg_temp.c(null, 'select count(*) from public.alert_prefs'), -1) <= 0);
+  update public.alert_prefs set email_alerts = false where user_id = c;
+  n := pg_temp.w(c, format($q$update public.alert_prefs set email_alerts = true where user_id = %L$q$, c));
+  perform pg_temp.rec('turning alerts on again starts from now', (select checked_at > now() - interval '1 minute' from public.alert_prefs where user_id = c));
+  update public.listings set price = price + 100 where id = lst7;
+  perform pg_temp.rec('a price rise leaves no drop mark', (select price_dropped_at is null from public.listings where id = lst7));
+  update public.listings set price = price - 500 where id = lst7;
+  perform pg_temp.rec('a price drop is marked', (select price_dropped_at is not null from public.listings where id = lst7));
+  perform pg_temp.rec('a price drop remembers the old price', (select prev_price = price + 500 from public.listings where id = lst7));
+  update public.listings set price = price + 1 where id = lst7;
+  perform pg_temp.rec('a later rise clears the mark', (select price_dropped_at is null and prev_price is null from public.listings where id = lst7));
+
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',
     not exists (select 1 from information_schema.tables where table_schema = 'public' and table_name in ('reports', 'reviews', 'blocks', 'suspensions', 'mod_actions', 'listing_contacts', 'moderators')));

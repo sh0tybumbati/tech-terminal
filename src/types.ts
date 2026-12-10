@@ -130,6 +130,9 @@ export interface Backend {
   activity(): Promise<ActivityEntry[]>;
   /** Owners only. `owner` makes them an owner; without it they become (or stay) staff. */
   setAdmin(email: string, on: boolean, owner?: boolean): Promise<void>;
+  /** Email alerts (new phones that match a saved search, price drops on saved phones). `supported` is false in the offline demo. */
+  alertsStatus(): Promise<{ supported: boolean; on: boolean }>;
+  setAlerts(on: boolean): Promise<void>;
   mfaStatus(): Promise<MfaStatus>;
   /** Start turning it on: returns the QR code and key to put in the authenticator app. */
   mfaEnroll(): Promise<MfaEnrollment>;

@@ -1,0 +1,27 @@
+name: Email alerts
+
+# Every few hours, asks the send-alerts function to email people who turned alerts on: new phones that match a saved
+# search, and price drops on saved phones (at most one email a day each). Needs the repository secret CRON_SECRET, the
+# same value as the function's CRON_SECRET. The log shows counts only.
+on:
+  schedule:
+    - cron: '7 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  alerts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the alert job
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -eu
+          url=$(grep '^VITE_SUPABASE_URL=' .env | cut -d= -f2-)
+          code=$(curl -s -o result.json -w '%{http_code}' -X POST "$url/functions/v1/send-alerts" -H "x-cron-secret: $CRON_SECRET")
+          echo "send-alerts answered $code"; cat result.json; echo
+          test "$code" = 200
