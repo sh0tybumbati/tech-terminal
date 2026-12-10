@@ -329,6 +329,17 @@ begin
   n := pg_temp.w(c, format($q$update public.listings set hold_until = now() + interval '9 days', status = 'reserved' where id = %L$q$, lst5));
   perform pg_temp.rec('a customer cannot set a hold', n = -1 or n = 0, 'rows ' || n);
 
+  -- ============ 6d. warranty claims ============
+  perform pg_temp.rec('an admin logs a claim', pg_temp.w(a, format($q$insert into public.warranty_claims (slip_id, note) select id, 'Screen replaced' from public.warranty_slips where listing_id = %L$q$, lst3)) = 1);
+  perform pg_temp.rec('the claim is stamped with the admin, not what the page sent', exists (select 1 from public.warranty_claims where note = 'Screen replaced' and admin_id is not null and admin_name is not null));
+  perform pg_temp.rec('every admin can read claims', pg_temp.c(a2, 'select count(*) from public.warranty_claims') >= 1);
+  perform pg_temp.rec('the buyer cannot read claims on their own pass', coalesce(pg_temp.c(c, 'select count(*) from public.warranty_claims'), 0) = 0);
+  perform pg_temp.rec('a customer cannot log a claim', pg_temp.w(c, format($q$insert into public.warranty_claims (slip_id, note) select id, 'free phone please' from public.warranty_slips where listing_id = %L$q$, lst3)) in (-1, 0));
+  perform pg_temp.rec('a visitor cannot read claims', coalesce(pg_temp.c(null, 'select count(*) from public.warranty_claims'), -1) <= 0);
+  perform pg_temp.rec('a claim cannot be edited', pg_temp.w(a, $q$update public.warranty_claims set note = 'x'$q$) in (-1, 0));
+  perform pg_temp.rec('a claim cannot be deleted', pg_temp.w(a, 'delete from public.warranty_claims') in (-1, 0));
+  perform pg_temp.rec('logging a claim shows in the activity log', exists (select 1 from public.admin_log where action = 'logged a warranty claim'));
+
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',
     not exists (select 1 from information_schema.tables where table_schema = 'public' and table_name in ('reports', 'reviews', 'blocks', 'suspensions', 'mod_actions', 'listing_contacts', 'moderators')));

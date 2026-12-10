@@ -64,6 +64,8 @@ export interface Slip {
   soldAt: number; label: string; days: number; expiresAt: number;
   emailedAt?: number; emailError?: string;
 }
+/** A note the team logged against a pass (a repair, a replacement, a refused claim). Customers never see these. */
+export interface Claim { id: string; slipId: string; note: string; by: string; at: number }
 export interface SaleInput { listingId: string; customerId?: string; name?: string; email?: string; days: number; label: string }
 export interface EmailResult { sent: boolean; reason?: string }
 export interface PrivateInfo { imei?: string; cost?: number; note?: string }
@@ -108,6 +110,10 @@ export interface Backend {
   /** Sell a phone to a buyer and issue their pass (marks the phone sold). */
   issueSlip(s: SaleInput): Promise<Slip>;
   /** Email a pass to its buyer (admins). Not sent when email is not set up yet. */
+  /** Claim notes for one pass, newest first, and how many each pass has (admins only). */
+  claims(slipId: string): Promise<Claim[]>;
+  claimCounts(): Promise<Record<string, number>>;
+  addClaim(slipId: string, note: string): Promise<void>;
   emailSlip(id: string): Promise<EmailResult>;
   /** Who changed what (admins only), newest first. */
   activity(): Promise<ActivityEntry[]>;

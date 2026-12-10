@@ -1,6 +1,6 @@
 // Demo data layer: everything lives in this browser's localStorage. There is no second person to talk to, so the
 // demo lets you flip between seeing the store as a customer and as an admin (header button) and answers yourself.
-import type { ActivityEntry, Backend, Message, PrivateInfo, Slip, Thread } from '../types';
+import type { ActivityEntry, Backend, Claim, Message, PrivateInfo, Slip, Thread } from '../types';
 import { state, hooks, viewer } from '../state';
 import { refreshModal } from '../modal';
 import { buildThreads, groupMessages, threadToRow } from './mapping';
@@ -144,6 +144,13 @@ export const localBackend: Backend = {
     await localBackend.save({ ...l, status: 'sold', soldAt: now });
     logActivity('issued a warranty pass', l.brand + ' ' + l.model, slip.code + ' for ' + name);
     return slip;
+  },
+  async claims(slipId) { return lsGet<Claim[]>('pg-claims', []).filter((c) => c.slipId === slipId).sort((a, b) => b.at - a.at); },
+  async claimCounts() { const out: Record<string, number> = {}; for (const c of lsGet<Claim[]>('pg-claims', [])) out[c.slipId] = (out[c.slipId] ?? 0) + 1; return out; },
+  async addClaim(slipId, note) {
+    const s = lsGet<Slip[]>('pg-slips', []).find((x) => x.id === slipId);
+    lsSet('pg-claims', [{ id: newId('c'), slipId, note: note.trim().slice(0, 500), by: state.profiles[state.myId]?.name || 'You (demo admin)', at: Date.now() }, ...lsGet<Claim[]>('pg-claims', [])]);
+    if (s) logActivity('logged a warranty claim', s.brand + ' ' + s.model, s.code);
   },
   async emailSlip() { return { sent: false, reason: 'Email is not available in the demo. On the live store it sends the pass to the buyer.' }; },
   async activity() { return lsGet<ActivityEntry[]>('pg-activity', []); },

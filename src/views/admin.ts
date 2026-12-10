@@ -10,6 +10,7 @@ import { openSell } from './sell';
 import { openSale } from './sale';
 import { openLabels } from './label';
 import { getHoldHours, holdLeft, holdUntil } from '../hold';
+import { isFullCode, normalizeCode, slipMatches } from '../passcode';
 import { openPass, passDate } from './pass';
 import { icon } from '../icons';
 
@@ -23,12 +24,14 @@ const SORTS: [StockSort, string][] = [['new', 'Newest first'], ['old', 'Oldest f
 let team: TeamMember[] | null = null;
 let activity: ActivityEntry[] | null = null;
 let slips: Slip[] | null = null;
+let claimN: Record<string, number> = {};
+let passQ = '';
 
 export function openAdmin(silent?: boolean) {
   if (!state.isAdmin) { closeModal(); return; }
   if (!silent) { tab = 'stock'; privAll = null; salesSlips = null; selected.clear(); } // opening it from the header always starts fresh on the stock list
   const ae = document.activeElement as HTMLInputElement | null;
-  const refocus = silent && ae?.id === 'stockQ' ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
+  const refocus = silent && (ae?.id === 'stockQ' || ae?.id === 'passQ') ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
   const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
   const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'removed' && state.removed.some((l) => Date.now() - (l.removedAt ?? 0) > REMOVED_KEEP_MS)) void backend.purgeRemoved().catch(() => {}); if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } if (t === 'passes') { slips = null; void loadSlips(); } openAdmin(true); } }, label);
   show([
@@ -40,7 +43,7 @@ export function openAdmin(silent?: boolean) {
   ], { fit: true, live: () => openAdmin(true), silent });
   const body = document.querySelector<HTMLElement>('#modal .scrollbody');
   if (body && keepScroll) body.scrollTop = keepScroll;
-  if (refocus) { const q = document.getElementById('stockQ') as HTMLInputElement | null; q?.focus(); q?.setSelectionRange(refocus[0], refocus[1]); }
+  if (refocus) { const q = document.getElementById(ae!.id) as HTMLInputElement | null; q?.focus(); q?.setSelectionRange(refocus[0], refocus[1]); }
 }
 
 // Private details and recent sales feed the stats strip and the CSV export; loaded once per opening of the dialog.
@@ -164,19 +167,48 @@ let loadingSlips = false;
 async function loadSlips() {
   if (loadingSlips) return;
   loadingSlips = true;
-  try { slips = await backend.slips(); } catch (e) { toast((e as Error).message); slips = []; }
+  try { [slips, claimN] = await Promise.all([backend.slips(), backend.claimCounts().catch(() => ({}))]); } catch (e) { toast((e as Error).message); slips = []; }
   loadingSlips = false;
   if (stillHere('passes')) openAdmin(true);
 }
 
 function passesTab() {
   if (!slips) { void loadSlips(); return el('div', { class: 'fitbox' }, el('div', { class: 'empty-s' }, 'Loading the passes…')); }
+  const all = slips;
   const back = () => { tab = 'passes'; slips = null; openAdmin(true); };
+  const day = 86400000;
+  const box = el('input', { id: 'passQ', type: 'search', placeholder: 'Scan or type a pass number, buyer, phone or IMEI', 'aria-label': 'Find or verify a pass', autocomplete: 'off', value: passQ });
+  const verdict = el('div', { 'aria-live': 'polite' });
+  const list = el('div', { class: 'pgrid' });
+  const row = (s: Slip) => el('div', { class: 'prow', onclick: () => openPass(s, back) },
+    el('div', { class: 'm' }, el('b', {}, s.name + ' · ' + s.brand + ' ' + s.model),
+      el('small', {}, s.code + ' · ' + (s.expiresAt < Date.now() ? 'expired ' : 'until ') + passDate(s.expiresAt) + (claimN[s.id] ? ' · ' + claimN[s.id] + ' claim' + (claimN[s.id] > 1 ? 's' : '') : '') + (s.emailedAt ? ' · emailed' : s.email ? ' · not emailed' : ''))),
+    el('span', { class: 'tag ' + (s.expiresAt < Date.now() ? 'warn' : 'good') }, s.expiresAt < Date.now() ? 'Expired' : 'Valid'));
+  const matches = () => all.filter((s) => slipMatches(s, passQ));
+  const draw = () => {
+    const f = matches();
+    list.replaceChildren(...(f.length ? f.map(row) : [el('div', { class: 'empty-s', style: 'grid-column:1/-1' }, all.length ? 'No pass matches that.' : 'No passes yet. Selling a phone (the Sold button) issues one for the buyer.')]));
+    verdict.textContent = '';
+    if (isFullCode(passQ)) {
+      const s = f[0];
+      if (!s) verdict.append(el('div', { class: 'verdict bad' }, el('b', {}, 'Not found. '), 'No pass with the number ' + normalizeCode(passQ) + '. Check it was read correctly.'));
+      else {
+        const left = Math.ceil((s.expiresAt - Date.now()) / day), ok = left > 0;
+        verdict.append(el('div', { class: 'verdict ' + (ok ? 'good' : 'bad') },
+          el('div', {}, el('b', {}, ok ? 'Valid pass' : 'Expired pass'), ` · ${s.code}`),
+          el('div', {}, `${s.name} bought the ${s.brand} ${s.model}${s.storage ? ' ' + s.storage : ''}${s.imei ? ' (IMEI ' + s.imei + ')' : ''}`),
+          el('div', {}, ok ? `Covered until ${passDate(s.expiresAt)} (${left} day${left === 1 ? '' : 's'} left, ${s.label})` : `Cover ended on ${passDate(s.expiresAt)} (${s.label})`),
+          claimN[s.id] ? el('div', {}, `${claimN[s.id]} claim${claimN[s.id] > 1 ? 's' : ''} logged so far`) : null,
+          el('button', { class: 'btn sm', style: 'margin-top:8px', onclick: () => openPass(s, back) }, 'Open the pass')));
+      }
+    }
+  };
+  box.addEventListener('input', () => { passQ = box.value; draw(); });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const f = matches(); if (f.length === 1) openPass(f[0], back); } });
+  draw();
   return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
-    el('div', { class: 'sec-h' }, 'Warranty passes issued'),
-    slips.length ? el('div', { class: 'pgrid' }, slips.map((s) => el('div', { class: 'prow', onclick: () => openPass(s, back) },
-      el('div', { class: 'm' }, el('b', {}, s.name + ' · ' + s.brand + ' ' + s.model), el('small', {}, s.code + ' · until ' + passDate(s.expiresAt) + (s.emailedAt ? ' · emailed' : s.email ? ' · not emailed' : ' · no email'))),
-      el('span', { class: 'tag' }, 'View')))) : el('div', { class: 'empty-s' }, 'No passes yet. Selling a phone (the Sold button) issues one for the buyer.')));
+    el('div', { class: 'sec-h' }, 'Warranty passes'),
+    box, verdict, list));
 }
 
 /** Phones the team removed: restorable for 30 days, then deleted for good. */

@@ -4,7 +4,7 @@ import { backend } from '../backend';
 import { barcodeSvg } from '../barcode';
 import { brandCode, passDate, termWords } from '../../supabase/functions/_shared/passFormat';
 import { closeModal, show } from '../modal';
-import { el, toast } from '../util';
+import { ago, el, toast } from '../util';
 import { icon } from '../icons';
 import { state } from '../state';
 
@@ -34,6 +34,26 @@ export function passEl(s: Slip): HTMLElement {
       el('div', { class: 'pbar v' }, barcodeSvg(s.code, { height: 30, module: 1.1, color: '#f5f1e6' }), el('small', {}, s.code))));
 }
 
+/** The team's notes on what has happened under this warranty: a log, never edited. */
+async function drawClaims(box: HTMLElement, s: Slip) {
+  const ta = el('textarea', { rows: 2, maxlength: 500, placeholder: 'What happened? e.g. Screen stopped responding, replaced the display 12 Dec', 'aria-label': 'Claim note' });
+  const err = el('div', { class: 'err' });
+  const list = el('div', {});
+  const load = async () => {
+    const cs = await backend.claims(s.id).catch(() => []);
+    list.replaceChildren(...(cs.length ? cs.map((c) => el('div', { class: 'claim' }, el('b', {}, c.by), ` · ${ago(c.at)}`, el('div', { style: 'white-space:pre-wrap' }, c.note))) : [el('div', { class: 'hint' }, 'No claims logged.')]));
+  };
+  const add = el('button', { class: 'btn sm', onclick: async () => {
+    const note = ta.value.trim();
+    if (!note) { err.textContent = 'Write what happened first.'; return; }
+    err.textContent = ''; add.disabled = true;
+    try { await backend.addClaim(s.id, note); ta.value = ''; toast('Claim logged.'); await load(); } catch (e) { err.textContent = (e as Error).message; }
+    add.disabled = false;
+  } }, 'Log a claim');
+  box.append(el('div', { class: 'sec-h' }, 'Warranty claims (team only)'), list, ta, err, el('div', { style: 'margin-top:8px' }, add));
+  await load();
+}
+
 /** One pass, full size, with Print and (for admins) Email. */
 export function openPass(s: Slip, back?: () => void) {
   const status = el('div', { class: 'sub', style: 'margin:10px 0 0;min-height:20px' });
@@ -45,10 +65,13 @@ export function openPass(s: Slip, back?: () => void) {
     send.disabled = false;
     if (r.sent) { s.emailedAt = Date.now(); status.textContent = 'Emailed to ' + s.email + '.'; toast('Pass emailed.'); } else { status.textContent = r.reason || 'Not sent.'; }
   } }, s.emailedAt ? 'Email it again' : 'Email it');
+  const claimsBox = el('div', { class: 'claims' });
+  if (state.isAdmin) void drawClaims(claimsBox, s);
   show([
     el('h2', { style: 'padding-right:34px' }, 'Warranty pass'),
     el('div', { class: 'passwrap' }, passEl(s)),
     status,
+    claimsBox,
     el('div', { class: 'acts' },
       back ? el('button', { class: 'btn ghost', onclick: back }, 'Back') : null,
       state.isAdmin && s.email ? send : null,

@@ -481,3 +481,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--navy)}
 .pass .plogo{background:#fff;box-shadow:none}.pass .plogo img{width:26px;height:auto;display:block}
 @media print{body.printing-pass .modal:before{display:none}}
 @media(max-width:700px){.modal:before{border-radius:20px 20px 0 0}}
+
+/* pass verification and claim log */
+.verdict{margin:10px 0;padding:12px 14px;border:2px solid var(--navy);border-radius:12px;font-size:14px;line-height:1.5;background:#fff}
+.verdict.good{border-color:#1b7f3b;background:#eaf7ee}
+.verdict.bad{border-color:#b3261e;background:#fdecea}
+.claims{margin:14px 0 0;padding-top:4px}
+.claims textarea{width:100%;resize:vertical}
+.claim{border-left:3px solid var(--amber);padding:4px 0 4px 10px;margin:8px 0;font-size:13.5px}

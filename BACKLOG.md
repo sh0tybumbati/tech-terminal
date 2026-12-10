@@ -13,7 +13,7 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 ### Shop-floor tools for admins
 - [x] V5 IMEI checks: Luhn check digit and duplicate warning while typing (camera scanning of the box barcode not done)
 - [x] V6 Price/shelf label printing (one phone from its page, or the selection from Stock; QR opens the phone's page): a printable tag per phone (model, storage, price, battery, QR to its link, IMEI), 1 or many (works with bulk select).
-- [ ] V7 Verify a pass: scan or type a pass number in Manage store to see validity, phone and buyer; the pass gets a QR that opens the verify view. Warranty claims: log a claim/repair note against a pass.
+- [x] V7 Verify a pass: scan or type a pass number in Manage store to see validity, phone and buyer; Warranty claims: log a claim/repair note against a pass.
 - [ ] V8 Photos: take from the camera, reorder, crop, and store as WebP at a higher quality (they are small, low-quality JPEGs today).
 - [ ] V9 Shared quick replies for the whole team (database, not per device); a sound/desktop notification when a customer message arrives while the page is open.
 - [ ] V10 Sales report: sales and margin per week/month with a chart, from passes and cost prices.

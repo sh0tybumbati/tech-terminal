@@ -294,6 +294,25 @@ try {
   await p.click('.modal .tab:text-is("Passes")');
   await p.waitForSelector('.modal .prow >> text=Test');
   assert.match(await p.textContent('.modal'), /iPhone/, 'the pass is listed for admins');
+  // verify a pass by typing its number in any form, then log a warranty claim against it
+  const code = (await p.textContent('.modal .prow >> text=TT-')).match(/TT-[0-9A-F]{4}-[0-9A-F]{4}/)[0];
+  await p.fill('#passQ', code.toLowerCase().replace(/-/g, ' '));
+  assert.match(await p.textContent('.modal .verdict'), /Valid pass/, 'a good number is verified');
+  assert.match(await p.textContent('.modal .verdict'), /Covered until/);
+  await p.fill('#passQ', 'TT-0000-0000');
+  assert.match(await p.textContent('.modal .verdict'), /Not found/, 'a made-up number is rejected');
+  await p.fill('#passQ', code);
+  await p.click('.modal .verdict button:text-is("Open the pass")');
+  await p.waitForSelector('.modal .claims textarea');
+  await p.click('.modal .claims button:text-is("Log a claim")');
+  assert.match(await p.textContent('.modal .claims .err'), /Write what happened/, 'an empty claim is refused');
+  await p.fill('.modal .claims textarea', 'Screen stopped responding, display replaced');
+  await p.click('.modal .claims button:text-is("Log a claim")');
+  await p.waitForSelector('.modal .claim >> text=display replaced');
+  await p.keyboard.press('Escape');
+  await p.click('#adminBtn');
+  await p.click('.modal .tab:text-is("Passes")');
+  assert.match(await p.textContent('.modal .prow >> text=TT-'), /1 claim/, 'the pass list shows it has a claim');
   await p.keyboard.press('Escape');
   // back to the customer: the reply arrives as "the store", unread
   await p.fill('#q', '');

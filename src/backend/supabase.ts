@@ -333,6 +333,19 @@ export const supabaseBackend: Backend = {
     const row = must(await db().from('warranty_slips').select(SLIP_COLUMNS).eq('id', id).single()) as SlipRow;
     return rowToSlip(row);
   },
+  async claims(slipId) {
+    const rows = must(await db().from('warranty_claims').select('id,slip_id,note,admin_name,created_at').eq('slip_id', slipId).order('created_at', { ascending: false })) as { id: string; slip_id: string; note: string; admin_name: string | null; created_at: string }[];
+    return rows.map((r) => ({ id: r.id, slipId: r.slip_id, note: r.note, by: r.admin_name ?? 'admin', at: new Date(r.created_at).getTime() }));
+  },
+  async claimCounts() {
+    const rows = must(await db().from('warranty_claims').select('slip_id')) as { slip_id: string }[];
+    const out: Record<string, number> = {};
+    for (const r of rows) out[r.slip_id] = (out[r.slip_id] ?? 0) + 1;
+    return out;
+  },
+  async addClaim(slipId, note) {
+    must(await db().from('warranty_claims').insert({ slip_id: slipId, note: note.trim().slice(0, 500) }));
+  },
   async emailSlip(id) {
     const r = await db().functions.invoke('send-slip', { body: { slipId: id } });
     if (r.error) return { sent: false, reason: 'The email service could not be reached.' };
