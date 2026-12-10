@@ -5,6 +5,7 @@ import { state, gate, hooks, expireHolds } from './state';
 import { backend, startBackend } from './backend';
 import { renderBoard, tick } from './board';
 import { setStatus, updateAdmin, updateFavBadge, updateMe, updateMsgBadge, requireUser } from './chrome';
+import { drawTray } from './views/compare';
 import { isModalOpen, closeModal, refreshModal, trapTab } from './modal';
 import { openInfo } from './views/info';
 import { openFavs } from './views/favs';
@@ -70,7 +71,7 @@ document.addEventListener('keydown', (e) => {
 // board timer + search box + pause on hover
 setInterval(tick, 100);
 setInterval(() => { if (state.loaded && !isModalOpen()) renderBoard(); }, 60000);
-setInterval(() => { if (state.loaded && expireHolds()) { renderBoard(); refreshModal(); } }, 20000); // a hold that runs out frees the phone without a reload
+setInterval(() => { if (state.loaded && expireHolds()) { renderBoard(); refreshModal(); } drawTray(); }, 20000); // a hold that runs out frees the phone without a reload
 // A phone the store hides sends customers no live event (they can no longer read the row), so re-read the stock now and then
 const resync = () => { if (state.loaded && state.store === 'supabase' && !isModalOpen() && !document.hidden) void backend.refresh().catch(() => {}); };
 setInterval(resync, 60000);

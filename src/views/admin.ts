@@ -1,6 +1,6 @@
 // Store admin: one shared stock list and the team. Customer conversations live in the Messages list.
 import type { ActivityEntry, Listing, PrivateInfo, Slip, TeamMember } from '../types';
-import { downloadText, stockCsv } from '../csv';
+import { downloadText, stockCsv, toCsv } from '../csv';
 import { REMOVED_KEEP_MS, state } from '../state';
 import { ago, el, money, toast } from '../util';
 import { backend } from '../backend';
@@ -10,11 +10,12 @@ import { openSell } from './sell';
 import { openSale } from './sale';
 import { openLabels } from './label';
 import { getHoldHours, holdLeft, holdUntil } from '../hold';
+import { REPORT_HEADER, bucketSales, reportRows, topModels, totalsOf, type Period } from '../report';
 import { isFullCode, normalizeCode, slipMatches } from '../passcode';
 import { openPass, passDate } from './pass';
 import { icon } from '../icons';
 
-type Tab = 'stock' | 'passes' | 'removed' | 'team' | 'activity';
+type Tab = 'stock' | 'passes' | 'sales' | 'removed' | 'team' | 'activity';
 let tab: Tab = 'stock';
 let stockView: 'all' | 'sale' | 'sold' = 'all';
 let stockQ = '';
@@ -33,12 +34,12 @@ export function openAdmin(silent?: boolean) {
   const ae = document.activeElement as HTMLInputElement | null;
   const refocus = silent && (ae?.id === 'stockQ' || ae?.id === 'passQ') ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
   const keepScroll = silent ? document.querySelector<HTMLElement>('#modal .scrollbody')?.scrollTop ?? 0 : 0;
-  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'removed' && state.removed.some((l) => Date.now() - (l.removedAt ?? 0) > REMOVED_KEEP_MS)) void backend.purgeRemoved().catch(() => {}); if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } if (t === 'passes') { slips = null; void loadSlips(); } openAdmin(true); } }, label);
+  const tabBtn = (t: Tab, label: string) => el('button', { class: 'tab' + (tab === t ? ' on' : ''), onclick: () => { tab = t; if (t === 'removed' && state.removed.some((l) => Date.now() - (l.removedAt ?? 0) > REMOVED_KEEP_MS)) void backend.purgeRemoved().catch(() => {}); if (t === 'team') void loadTeam(); if (t === 'activity') { activity = null; void loadActivity(); } if (t === 'passes') { slips = null; void loadSlips(); } if (t === 'sales') { slips = null; void loadSales(); } openAdmin(true); } }, label);
   show([
     el('h2', {}, 'Manage store'),
     el('p', { class: 'sub' }, 'Everyone on the team manages the same stock. Customers only ever see “Tech Terminal”.'),
-    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('removed', 'Removed' + (state.removed.length ? ' (' + state.removed.length + ')' : '')), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
-    tab === 'stock' ? stockTab() : tab === 'passes' ? passesTab() : tab === 'removed' ? removedTab() : tab === 'team' ? teamTab() : activityTab(),
+    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('sales', 'Sales'), tabBtn('removed', 'Removed' + (state.removed.length ? ' (' + state.removed.length + ')' : '')), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
+    tab === 'stock' ? stockTab() : tab === 'passes' ? passesTab() : tab === 'sales' ? salesTab() : tab === 'removed' ? removedTab() : tab === 'team' ? teamTab() : activityTab(),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { fit: true, live: () => openAdmin(true), silent });
   const body = document.querySelector<HTMLElement>('#modal .scrollbody');
@@ -170,6 +171,51 @@ async function loadSlips() {
   try { [slips, claimN] = await Promise.all([backend.slips(), backend.claimCounts().catch(() => ({}))]); } catch (e) { toast((e as Error).message); slips = []; }
   loadingSlips = false;
   if (stillHere('passes')) openAdmin(true);
+}
+
+let salesPeriod: Period = 'week';
+async function loadSales() {
+  if (loadingSlips) return;
+  loadingSlips = true;
+  try { [slips, privAll] = await Promise.all([backend.slips(), privAll ?? backend.privateAll()]); } catch (e) { toast((e as Error).message); slips = []; privAll ??= {}; }
+  loadingSlips = false;
+  if (stillHere('sales')) openAdmin(true);
+}
+
+function salesTab() {
+  if (!slips || !privAll) { void loadSales(); return el('div', { class: 'fitbox' }, el('div', { class: 'empty-s' }, 'Loading the sales…')); }
+  const sold = slips, priv = privAll;
+  const buckets = bucketSales(sold, (s) => (s.listingId ? priv[s.listingId]?.cost : undefined), salesPeriod, Date.now(), 12);
+  const t = totalsOf(buckets);
+  const sel = el('select', { 'aria-label': 'Group sales by', style: 'width:auto' }, [['week', 'By week (last 12)'], ['month', 'By month (last 12)']].map(([v, l]) => el('option', { value: v }, l)));
+  sel.value = salesPeriod;
+  sel.onchange = () => { salesPeriod = sel.value as Period; openAdmin(true); };
+  const tile = (label: string, value: string, sub?: string) => el('div', { class: 'stat' }, el('small', {}, label), el('b', {}, value), sub ? el('small', { class: 'sub2' }, sub) : null);
+  // chart: one bar per period for the revenue; the margin is drawn inside it in orange. The table below carries the same numbers.
+  const W = 640, H = 170, pad = 26, bw = (W - pad) / buckets.length, top = Math.max(1, ...buckets.map((b) => b.revenue));
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H + 22}`); svg.setAttribute('class', 'salesChart'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `Revenue per ${salesPeriod}: ${peso(t.revenue)} from ${t.count} sales. The same numbers are in the table below.`);
+  const rect = (x: number, y: number, w: number, h: number, fill: string) => { const r = document.createElementNS(ns, 'rect'); r.setAttribute('x', String(x)); r.setAttribute('y', String(y)); r.setAttribute('width', String(w)); r.setAttribute('height', String(Math.max(0, h))); r.setAttribute('fill', fill); svg.append(r); };
+  buckets.forEach((b, i) => {
+    const x = pad + i * bw + 4, w = bw - 8, h = (b.revenue / top) * (H - 10);
+    rect(x, H - h, w, h, '#003152');
+    if (b.margin > 0) rect(x, H - Math.min(h, (b.margin / top) * (H - 10)), w, Math.min(h, (b.margin / top) * (H - 10)), '#FF9505');
+    if (i % (buckets.length > 8 ? 2 : 1) === 0) { const tx = document.createElementNS(ns, 'text'); tx.setAttribute('x', String(x + w / 2)); tx.setAttribute('y', String(H + 15)); tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('font-size', '11'); tx.setAttribute('fill', '#336699'); tx.textContent = b.label; svg.append(tx); }
+  });
+  rect(pad, H, W - pad, 1, '#336699');
+  const rows = buckets.slice().reverse().map((b) => el('tr', {}, el('td', {}, b.label), el('td', { class: 'num' }, String(b.count)), el('td', { class: 'num' }, peso(b.revenue)), el('td', { class: 'num' }, b.costed ? peso(b.margin) : '–')));
+  const best = topModels(sold, buckets[0].start);
+  return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
+    el('div', { class: 'sec-h' }, 'Sales report'),
+    el('div', { class: 'acts', style: 'justify-content:space-between;margin:0 0 8px' }, sel,
+      el('button', { class: 'btn ghost sm', onclick: () => downloadText(`tech-terminal-sales-${salesPeriod}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([REPORT_HEADER, ...reportRows(buckets)])) }, 'Export CSV')),
+    el('div', { class: 'stats' }, tile('Sales', String(t.count), 'in this time'), tile('Revenue', peso(t.revenue)), tile('Margin', t.costed ? peso(t.margin) : '–', t.costed ? `${t.costed} of ${t.count} sales have a cost price` : 'add cost prices to see it')),
+    t.count ? el('div', {}, svg, el('div', { class: 'hint' }, 'Navy: revenue. Orange: margin.')) : el('div', { class: 'empty-s' }, 'No sales yet in this time. Selling a phone with the Sold button adds it here.'),
+    best.length ? el('div', { class: 'hint', style: 'margin:8px 0' }, 'Best sellers: ' + best.map((x) => `${x.name} (${x.count})`).join(', ')) : null,
+    el('table', { class: 'rtable' }, el('thead', {}, el('tr', {}, ['Starts', 'Sales', 'Revenue', 'Margin'].map((h, i) => el('th', { class: i ? 'num' : '', scope: 'col' }, h)))), el('tbody', {}, rows)),
+    el('div', { class: 'hint', style: 'margin-top:8px' }, 'Only sales with a warranty pass are counted. Margin uses the cost price you saved on each phone.')));
 }
 
 function passesTab() {

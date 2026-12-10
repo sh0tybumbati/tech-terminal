@@ -16,7 +16,7 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 - [x] V7 Verify a pass: scan or type a pass number in Manage store to see validity, phone and buyer; Warranty claims: log a claim/repair note against a pass.
 - [ ] V8 Photos: take from the camera, reorder, crop, and store as WebP at a higher quality (they are small, low-quality JPEGs today).
 - [ ] V9 Shared quick replies for the whole team (database, not per device); a sound/desktop notification when a customer message arrives while the page is open.
-- [ ] V10 Sales report: sales and margin per week/month with a chart, from passes and cost prices.
+- [x] V10 Sales report: sales and margin per week/month with a chart, from passes and cost prices.
 
 ### Customers and shopping
 - [x] V11 Share button opens the phone's own share sheet (Viber, Messenger, etc.) on phones; Copy link elsewhere
@@ -25,7 +25,7 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 - [ ] V14 Visit booking: "Pick a time to come by" request that lands in chat (needs the store's hours and address).
 - [ ] V15 Store info page: address, hours, map, payment options (GCash/Maya), how we test, warranty terms (needs the owner's content).
 - [ ] V16 Taglish/Filipino toggle for the interface text.
-- [~] V17 Searches live in the address bar (`?q=iphone&brand=Apple&max=40000`) and shared links restore them; compare two phones not done
+- [x] V17 Searches live in the address bar (`?q=iphone&brand=Apple&max=40000`) and shared links restore them; compare two phones: Compare button on a phone, tray, side-by-side table with the better value marked
 - [x] V18 Board rows on phones get about 40px tap areas
 
 ### Needs the owner's input or accounts

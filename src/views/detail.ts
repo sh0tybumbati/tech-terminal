@@ -12,6 +12,7 @@ import { openLabels } from './label';
 import { HOLD_CHOICES, getHoldHours, holdLeft, holdUntil, setHoldHours } from '../hold';
 import { openSale } from './sale';
 import { icon } from '../icons';
+import { inCompare, toggleCompare } from './compare';
 
 export function openDetail(id: string, silent?: boolean) {
   const l = state.listings.find((x) => x.id === id);
@@ -67,7 +68,7 @@ export function openDetail(id: string, silent?: boolean) {
         el('div', { class: 'seller', style: 'cursor:default' }, storeAvatar(40), el('div', {}, el('b', {}, 'Tech Terminal'), el('div', { style: 'font-size:12.5px;color:var(--mut)' }, 'Sold by the store'))),
         el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
           msgBtn,
-          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save'), shareBtn, copyLink),
+          el('button', { class: 'btn ghost sm', onclick: () => { toggleFav(id); openDetail(id, true); } }, icon('heart', 16, faved), faved ? 'Saved' : 'Save'), sold || state.isAdmin ? null : el('button', { class: 'btn ghost sm', 'aria-pressed': String(inCompare(id)), onclick: () => toggleCompare(id) }, icon('compare', 16), inCompare(id) ? 'In compare (remove)' : 'Compare'), shareBtn, copyLink),
         state.isAdmin ? adminTools(l.id) : buyerTips(),
       )),
   ], { wide: true, live: () => openDetail(id, true) });

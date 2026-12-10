@@ -489,3 +489,24 @@ input[type=checkbox],input[type=radio]{accent-color:var(--navy)}
 .claims{margin:14px 0 0;padding-top:4px}
 .claims textarea{width:100%;resize:vertical}
 .claim{border-left:3px solid var(--amber);padding:4px 0 4px 10px;margin:8px 0;font-size:13.5px}
+
+/* sales report */
+.salesChart{width:100%;height:auto;max-height:230px;display:block;margin:8px 0 2px}
+.rtable{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}
+.rtable th,.rtable td{padding:6px 8px;border-bottom:1px solid #d3deea;text-align:left}
+.rtable th{color:var(--steel);font-weight:600}
+.rtable .num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* compare two phones */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#cmpTray{position:fixed;left:12px;right:12px;margin:0 auto;width:max-content;bottom:84px;z-index:15;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);background:#fff;color:var(--navy);border:2px solid var(--navy);border-radius:14px;box-shadow:4px 4px 0 var(--navy);padding:8px 12px;font-size:14px}
+#cmpTray .cmpn{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+#cmpTray .cmpmore{color:var(--steel)}
+.cmpwrap{overflow-x:auto}
+table.cmp{width:100%;border-collapse:collapse;font-size:14px}
+table.cmp th,table.cmp td{padding:9px 10px;border-bottom:1px solid #d3deea;text-align:left;vertical-align:top}
+table.cmp thead th{border-bottom:2px solid var(--navy)}
+table.cmp tbody th{color:var(--steel);font-weight:600;white-space:nowrap}
+.cmph{font-weight:700;font-size:15px;margin-bottom:6px}
+table.cmp td.win{background:#fff3e0;font-weight:700;box-shadow:inset 3px 0 0 var(--amber)}
+@media (max-width:560px){#cmpTray{bottom:112px}table.cmp th,table.cmp td{padding:7px 6px;font-size:13px}}

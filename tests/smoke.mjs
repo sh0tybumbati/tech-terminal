@@ -56,6 +56,21 @@ try {
   await tab3.waitForFunction(() => /no longer in the store/.test(document.getElementById('toast')?.textContent ?? ''), null, { timeout: 10000 });
   assert.equal(await tab3.evaluate(() => location.hash), '', 'a dead link is cleared');
   await tab3.close();
+  // compare two phones: the first goes in a tray, the second opens the comparison
+  await p.click('.modal button:text-is("Compare")');
+  await p.waitForSelector('#cmpTray');
+  assert.match(await p.textContent('#cmpTray'), /pick one more/, 'the tray asks for a second phone');
+  await p.locator('.r:not(.empty)').nth(3).click();
+  await p.waitForSelector('.modal button:text-is("Compare")');
+  await p.click('.modal button:text-is("Compare")');
+  await p.waitForSelector('.modal table.cmp');
+  assert.equal(await p.locator('.modal table.cmp tbody tr').count(), 10, 'ten points are compared');
+  assert(await p.locator('.modal table.cmp td.win').count() >= 1, 'a better value is marked');
+  assert.match(await p.textContent('.modal .hint'), /better on|same number/, 'a summary is given');
+  await p.click('.modal button:text-is("Start again")');
+  assert.equal(await p.locator('#cmpTray').count(), 0, 'the tray is gone after starting again');
+  await p.locator('.r:not(.empty)').first().click();
+  await p.waitForSelector('.modal h2');
   // messaging the store needs a profile and the terms box; the button is "Reserve this phone" and pre-writes the request
   assert.equal(await p.locator('.modal button:text-is("Reserve this phone")').count(), 1);
   await p.click('.modal >> text=Reserve this phone');
@@ -313,6 +328,15 @@ try {
   await p.click('#adminBtn');
   await p.click('.modal .tab:text-is("Passes")');
   assert.match(await p.textContent('.modal .prow >> text=TT-'), /1 claim/, 'the pass list shows it has a claim');
+  // the sales report counts the sale: revenue from the pass, margin from the saved cost price
+  await p.click('.modal .tab:text-is("Sales")');
+  await p.waitForSelector('.modal .salesChart');
+  const rep = await p.textContent('.modal');
+  assert.match(rep, /45,678/, 'revenue shows the sale'); assert.match(rep, /15,678/, 'margin is price minus cost');
+  assert.match(rep, /Best sellers/);
+  await p.selectOption('.modal select[aria-label="Group sales by"]', 'month');
+  await p.waitForSelector('.modal .rtable tbody tr');
+  assert.equal(await p.locator('.modal .rtable tbody tr').count(), 12, 'twelve periods in the table');
   await p.keyboard.press('Escape');
   // back to the customer: the reply arrives as "the store", unread
   await p.fill('#q', '');

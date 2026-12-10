@@ -33,13 +33,17 @@ try {
   await p.fill('.modal textarea', 'Is this available?'); await p.click('.modal button:text-is("Send")'); await p.waitForTimeout(300);
   await p.keyboard.press('Escape');
   await p.click('#me button'); await scan('account', '#modal'); await p.keyboard.press('Escape');
+  // the comparison and its tray (two phones picked, as a customer)
+  await p.locator('.r:not(.empty)').nth(0).click(); await p.click('.modal button:text-is("Compare")');
+  await p.locator('.r:not(.empty)').nth(4).click(); await p.click('.modal button:text-is("Compare")');
+  await p.waitForSelector('.modal table.cmp'); await scan('compare two phones', '#modal'); await p.click('.modal button:text-is("Start again")');
   await p.click('#fBtn'); await scan('filters', '#modal'); await p.keyboard.press('Escape');
   await p.click('#favBtn'); await scan('saved phones', '#modal'); await p.keyboard.press('Escape');
   for (const k of ['terms', 'privacy', 'safety', 'checks']) { await p.click(`[data-i="${k}"]`); await scan('info: ' + k, '#modal'); await p.keyboard.press('Escape'); }
   await p.click('#roleBtn'); await p.waitForTimeout(300);
   await p.click('#msgBtn'); await scan('inbox (admin)', '#modal'); await p.click('.modal .chatrow'); await scan('chat (admin, quick replies)', '#modal'); await p.keyboard.press('Escape');
   await p.click('#adminBtn'); await p.waitForTimeout(700); await scan('manage store: stock', '#modal');
-  for (const t of ['Passes', 'Removed', 'Team', 'Activity']) { await p.click(`.modal .tab:text-is("${t}")`); await p.waitForTimeout(400); await scan('manage store: ' + t.toLowerCase(), '#modal'); }
+  for (const t of ['Passes', 'Sales', 'Removed', 'Team', 'Activity']) { await p.click(`.modal .tab:text-is("${t}")`); await p.waitForTimeout(400); await scan('manage store: ' + t.toLowerCase(), '#modal'); }
   await p.click('.modal .tab:text-is("Stock")');
   await p.locator('.modal .prow input.sel').nth(0).check(); await p.click('.modal .bulkbar button:text-is("Print labels")'); await scan('shelf labels', '#modal');
   await p.screenshot({ path: process.env.SHOT || '/tmp/labels.png' });
