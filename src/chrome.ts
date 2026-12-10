@@ -13,7 +13,9 @@ export function avatar(p: { name?: string; color?: string } | null | undefined, 
 
 /** The store's own round badge, used wherever a conversation shows "the store" (the same for every admin). */
 export function storeAvatar(size: number) {
-  return el('span', { class: 'avatar', style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:#171a20;color:var(--amber)` }, 'T');
+  const a = el('span', { class: 'avatar', style: `width:${size}px;height:${size}px;background:#fff;border:2px solid var(--navy)` });
+  a.append(el('img', { src: import.meta.env.BASE_URL + 'logo-emblem.png', alt: '', style: `width:${Math.round(size * 0.62)}px;height:auto;display:block` }));
+  return a;
 }
 
 export function setStatus() {

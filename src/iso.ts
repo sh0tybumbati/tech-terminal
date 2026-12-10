@@ -3,7 +3,7 @@
 
 const C = 0.8660254; // cos 30°
 export type Orient = 'flat' | 'left' | 'right'; // flat = lying screen up; left/right = standing, screen on the left or right face
-export interface IsoPhone { x: number; y: number; z?: number; orient: Orient; screen: string; label?: string; ink?: string }
+export interface IsoPhone { x: number; y: number; z?: number; orient: Orient; screen: string; label?: string; ink?: string; back?: boolean }
 
 const W = 1, H = 2.12, T = 0.2; // a phone in units: width, height, thickness
 const BODY = ['#f7f9fb', '#d3dbe4', '#a9b6c4']; // top, +y face, +x face
@@ -23,7 +23,7 @@ function extent(p: IsoPhone, s: number): P[] {
   return out;
 }
 
-function phone(p: IsoPhone, s: number): string {
+function phone(p: IsoPhone, s: number, line?: string): string {
   const [a, b, c] = dims(p.orient), z = p.z ?? 0, X = p.x, Y = p.y;
   const P3 = (x: number, y: number, zz: number) => proj(X + x, Y + y, z + zz, s);
   const top = [P3(0, 0, c), P3(a, 0, c), P3(a, b, c), P3(0, b, c)];
@@ -48,6 +48,18 @@ function phone(p: IsoPhone, s: number): string {
     : `<text x="${f(0.18)}" y="${f(0.88)}" font-size="0.6" font-weight="300" fill="${p.ink ?? '#fff'}">${p.label}</text>`) : '';
   const wave = `M${f(m)},${f(m + sh2 * 0.62)} C${f(m + sw * 0.3)},${f(m + sh2 * 0.46)} ${f(m + sw * 0.62)},${f(m + sh2 * 0.82)} ${f(m + sw)},${f(m + sh2 * 0.55)} L${f(m + sw)},${f(m + sh2)} L${f(m)},${f(m + sh2)} Z`;
   const wavePath = flat ? `M${f(m + sw * 0.55)},${f(m)} C${f(m + sw * 0.4)},${f(m + sh2 * 0.3)} ${f(m + sw * 0.7)},${f(m + sh2 * 0.6)} ${f(m + sw * 0.5)},${f(m + sh2)} L${f(m + sw)},${f(m + sh2)} L${f(m + sw)},${f(m)} Z` : wave;
+  if (line) {
+    // line art: white faces, one colour of outline, the front or the back drawn as thin strokes only
+    const kl = `stroke="${line}" stroke-width="1.7" stroke-linejoin="round"`, th = 'stroke-width="0.04"';
+    const mark = p.back
+      ? `<rect x="${f(m + 0.08)}" y="${f(m + 0.08)}" width="0.78" height="0.78" rx="0.2" fill="#fff" stroke="${line}" ${th}/>` + [[0.32, 0.32], [0.32, 0.62], [0.62, 0.47]].map(([cx, cy]) => `<circle cx="${f(m + cx)}" cy="${f(m + cy)}" r="0.1" fill="#fff" stroke="${line}" ${th}/>`).join('')
+      : `<rect x="${f(m)}" y="${f(m)}" width="${f(sw)}" height="${f(sh2)}" rx="${r}" fill="#fff" stroke="${line}" ${th}/>${island.replace('fill="#000"', `fill="none" stroke="${line}" ${th}`)}`;
+    const side = [P3(0, b, c * 0.5), P3(0, b, c * 0.5)]; void side;
+    const fc = flat
+      ? `<polygon points="${pts(faceY)}" fill="#fff" ${kl}/><polygon points="${pts(faceX)}" fill="#fff" ${kl}/><polygon points="${pts(top)}" fill="#fff" ${kl}/>`
+      : `<polygon points="${pts(top)}" fill="#fff" ${kl}/><polygon points="${pts(faceY)}" fill="#fff" ${kl}/><polygon points="${pts(faceX)}" fill="#fff" ${kl}/>`;
+    return `${fc}<g transform="matrix(${mat})">${mark}</g>`;
+  }
   const screen = `<g transform="matrix(${mat})" style="font-family:Inter,system-ui,sans-serif"><clipPath id="${id}"><rect x="${f(m)}" y="${f(m)}" width="${f(sw)}" height="${f(sh2)}" rx="${r}"/></clipPath>`
     + `<rect x="${f(m)}" y="${f(m)}" width="${f(sw)}" height="${f(sh2)}" rx="${r}" fill="${p.screen}"/>`
     + `<path d="${wavePath}" fill="#fff" opacity=".16" clip-path="url(#${id})"/>${island}${label}`
@@ -158,4 +170,25 @@ export function explodedPhone(): string {
       + `<text x="${lx}" y="${(yy + 14).toFixed(1)}" text-anchor="${side === 'r' ? 'start' : 'end'}" font-size="12" fill="#336699" style="font-family:Inter,system-ui,sans-serif">${chk.sub}</text>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0.toFixed(0)} ${y0.toFixed(0)} ${(x1 - x0).toFixed(0)} ${(y1 - y0).toFixed(0)}" role="img" aria-label="A phone taken apart into its layers, each labelled with what the store checks: ${CHECKS.map((c) => c.part).join(', ')}">${out}</svg>`;
+}
+
+/** A tile of outlined phones in every pose, for a faint repeating texture (see public/phones.svg, made by tools/make-pattern.mjs). */
+export function linePattern(color = '#336699'): string {
+  const s = 36;
+  const ph: IsoPhone[] = [
+    { x: 0.0, y: 0.0, orient: 'flat', screen: '', back: false },
+    { x: 2.65, y: -0.94, orient: 'right', screen: '' },
+    { x: 4.06, y: 1.25, orient: 'flat', screen: '', back: true },
+    { x: 0.94, y: 2.81, orient: 'left', screen: '', back: true },
+    { x: 3.04, y: 3.28, orient: 'right', screen: '' },
+    { x: 5.46, y: 3.59, orient: 'flat', screen: '' },
+    { x: 5.77, y: -0.31, orient: 'left', screen: '' },
+    { x: -0.7, y: 5.15, orient: 'flat', screen: '', back: true },
+  ];
+  const all = ph.flatMap((p) => extent(p, s));
+  const x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]));
+  const y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1]));
+  const order = ph.slice().sort((a, b) => (a.x + a.y) - (b.x + b.y));
+  const w = Math.round(x1 - x0 + 14), h = Math.round(y1 - y0 + 14);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${Math.round(x0 - 7)} ${Math.round(y0 - 7)} ${w} ${h}">${order.map((p) => phone(p, s, color)).join('')}</svg>`;
 }

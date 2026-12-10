@@ -144,6 +144,9 @@ Payments (GCash/Maya/PayMongo – needs a business account + legal review), IMEI
 ## Look: the test chamber
 The design language is Portal 2's test chambers crossed with isometric illustration: white panels on an isometric grid, black line-work, orange for the one action to press, deep navy for the machinery. Palette: black `#000000`, white `#FFFFFF`, orange `#FF9505`, navy `#003152`, steel blue `#336699` (tokens `--amber`, `--navy`, `--steel` in `src/styles.css`). Orange is only ever a fill (with black text) or a shape, never text on white (it fails contrast).
 - The theme sits in the last block of `src/styles.css` ("TEST CHAMBER THEME") and overrides the older dark-glass rules; controls have a 2 px navy outline and a hard shadow that falls down and to the right and closes when pressed.
+- Logo: the original is `design/logo-original.png`; `design/logo-emblem.png` / `logo-lockup.png` are the same with the cream background removed (transparent). The site uses small copies in `public/` (header, footer, store avatar, pass, favicon and app icons are built from the emblem).
+- `public/phones.svg` is the line-art phone texture (footer, empty states, photo placeholder). Regenerate with `node --experimental-strip-types tools/make-pattern.mjs` after editing `linePattern()` in `src/iso.ts`.
+- The split-flap blocks are one shade darker than the navy panel (`#002b48` on `#003152`); change them in the `.tile` rules.
 - `src/iso.ts` draws the illustrations as SVG strings: `isoScene` / `heroScene` (numbered phones beside the page heading), `emptyPhone` ("no photos yet") and `explodedPhone` (the "How we check a phone" page, with callouts from `CHECKS`). To add a phone or change a colour, edit the scene lists there.
 - Content to confirm with the store: the "How we check a phone" page says a phone tagged Tested has been through each listed check.
 

@@ -21,7 +21,7 @@ try {
   const base = p.url().split('#')[0];
   const man = await (await p.request.get(base + 'manifest.webmanifest')).json();
   assert.equal(man.display, 'standalone'); assert(man.icons.length >= 3, 'manifest lists icons');
-  for (const ic of [...man.icons.map((i) => i.src), 'favicon.svg', 'apple-touch-icon.png']) assert.equal((await p.request.get(base + ic)).status(), 200, ic + ' is served');
+  for (const ic of [...man.icons.map((i) => i.src), 'favicon.png', 'apple-touch-icon.png']) assert.equal((await p.request.get(base + ic)).status(), 200, ic + ' is served');
   // visitors see no admin controls, and a phone shows no seller, contact or report button
   assert.equal(await p.isVisible('#sellBtn'), false, 'no "Add a phone" for visitors');
   assert.equal(await p.isVisible('#adminBtn'), false, 'no "Manage store" for visitors');

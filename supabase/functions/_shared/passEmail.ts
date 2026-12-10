@@ -9,7 +9,7 @@ export interface PassEmailData {
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const NAVY = '#0d1635', AMBER = '#e8a83a', INK = '#f5f1e6', DIM = '#8f9bd0';
+const NAVY = '#001e33', AMBER = '#FF9505', INK = '#f5f1e6', DIM = '#7fa9cf';
 
 function barcodeRow(code: string) {
   const cells = code39Widths(code, 3).map((w, i) => `<td width="${w}" height="38" style="width:${w}px;height:38px;line-height:38px;font-size:0;background:${i % 2 === 0 ? INK : NAVY}">&nbsp;</td>`).join('');
@@ -30,7 +30,7 @@ export function passEmailHtml(d: PassEmailData): string {
 <tr><td style="padding:20px 22px 6px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td style="font:700 14px Arial,sans-serif;letter-spacing:1.6px;color:${INK}">TECH <span style="color:${AMBER}">TERMINAL</span><div style="font:11.5px Arial,sans-serif;letter-spacing:.6px;color:#aab6e6;padding-top:2px">Warranty boarding pass</div></td>
-    <td align="right"><span style="display:inline-block;background:${AMBER};color:#2a1d00;font:700 11px Arial,sans-serif;letter-spacing:1.4px;padding:5px 10px;border-radius:99px">WARRANTY</span></td>
+    <td align="right"><span style="display:inline-block;background:${AMBER};color:#000;font:700 11px Arial,sans-serif;letter-spacing:1.4px;padding:5px 10px;border-radius:99px">WARRANTY</span></td>
   </tr></table>
 </td></tr>
 <tr><td style="padding:12px 22px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${field('Passenger', d.name.toUpperCase())}${field('Pass no.', d.code)}</tr></table></td></tr>

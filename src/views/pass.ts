@@ -17,7 +17,7 @@ export function passEl(s: Slip): HTMLElement {
   const model = (s.brand + ' ' + s.model + (s.storage ? ' ' + s.storage : '')).toUpperCase();
   return el('div', { class: 'pass' + (expired(s) ? ' expired' : ''), 'aria-label': 'Warranty boarding pass ' + s.code },
     el('div', { class: 'pmain' },
-      el('div', { class: 'phd' }, el('span', { class: 'plogo' }, 'T', el('i', {}, 'T')), el('div', {}, el('b', {}, 'TECH TERMINAL'), el('small', {}, 'Warranty boarding pass')), el('span', { class: 'pkind' }, expired(s) ? 'EXPIRED' : 'WARRANTY')),
+      el('div', { class: 'phd' }, el('span', { class: 'plogo' }, el('img', { src: import.meta.env.BASE_URL + 'logo-emblem.png', alt: '', width: 26, height: 25 })), el('div', {}, el('b', {}, 'TECH TERMINAL'), el('small', {}, 'Warranty boarding pass')), el('span', { class: 'pkind' }, expired(s) ? 'EXPIRED' : 'WARRANTY')),
       el('div', { class: 'prow2' }, field('Passenger', s.name.toUpperCase(), 'grow'), field('Pass no.', s.code)),
       el('div', { class: 'proute' },
         el('div', {}, el('b', { class: 'big' }, 'TT'), el('small', {}, 'TECH TERMINAL')),
