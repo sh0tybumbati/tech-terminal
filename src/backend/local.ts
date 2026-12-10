@@ -17,10 +17,12 @@ const persistChat = () => { lsSet('pg-threads', state.threads.map(threadToRow));
 const rebuildThreads = () => { state.threads = buildThreads(state.threads.map(threadToRow), state.messages, viewer()); };
 const chatChanged = () => { persistChat(); hooks.updateMsgBadge(); refreshModal(); };
 
-/** Switch the demo between customer and admin view. */
-export function setDemoRole(admin: boolean) {
-  state.isAdmin = admin;
-  lsSet('pg-admin', admin);
+export type DemoRole = 'customer' | 'owner' | 'staff';
+/** Switch the demo between the customer view and the owner or staff view of the team. */
+export function setDemoRole(role: DemoRole) {
+  state.isAdmin = role !== 'customer';
+  state.isOwner = role === 'owner';
+  lsSet('pg-role', role);
   rebuildThreads();
   hooks.updateAdmin(); hooks.updateMe(); hooks.updateMsgBadge(); hooks.renderAll(); refreshModal();
 }
@@ -164,10 +166,15 @@ export const localBackend: Backend = {
   async saveShopInfo(s) { state.shop = cleanShop(s); lsSet('pg-shop', state.shop); logActivity('changed the store details', 'Store information'); },
   async quickReplies() { const q = lsGet<[string, string][]>('pg-quick', []); return q.length ? q : null; },
   async saveQuickReplies(list) { lsSet('pg-quick', list); },
+  async mfaStatus() { return { supported: false, enabled: false, stepNeeded: false }; },
+  async mfaEnroll() { throw new Error('Two-step sign-in is not available in the offline demo.'); },
+  async mfaActivate() { /* demo */ },
+  async mfaVerify() { /* demo */ },
+  async mfaDisable() { /* demo */ },
   async emailSlip() { return { sent: false, reason: 'Email is not available in the demo. On the live store it sends the pass to the buyer.' }; },
   async activity() { return lsGet<ActivityEntry[]>('pg-activity', []); },
-  async team() { return [{ id: DEMO_ADMIN, email: 'you (demo admin)', name: state.profiles[state.myId]?.name }]; },
-  async setAdmin() { throw new Error('The offline demo has a single admin: you.'); },
+  async team() { return [{ id: DEMO_ADMIN, email: 'you (demo)', name: state.profiles[state.myId]?.name, role: state.isOwner ? 'owner' as const : 'staff' as const }]; },
+  async setAdmin() { throw new Error('The offline demo has a single team member: you.'); },
   async deleteMine() {
     delete state.profiles[state.myId];
     state.favs = [];
@@ -206,7 +213,9 @@ export function startLocal() {
   state.favs = lsGet<string[]>('pg-favs', []);
   state.searches = lsGet('pg-searches', []);
   state.admins = new Set([DEMO_ADMIN]);
-  state.isAdmin = lsGet<boolean>('pg-admin', false);
+  const role = lsGet<string>('pg-role', lsGet<boolean>('pg-admin', false) ? 'owner' : 'customer');
+  state.isAdmin = role === 'owner' || role === 'staff';
+  state.isOwner = role === 'owner';
   state.messages = groupMessages(lsGet<Message[]>('pg-messages', []));
   state.threads = buildThreads(lsGet('pg-threads', []), state.messages, viewer());
 }

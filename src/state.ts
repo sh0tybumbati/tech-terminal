@@ -25,6 +25,10 @@ export const state = {
   myId: '',
   mode: 'connecting' as 'connecting' | 'local' | 'live',
   isAdmin: false,
+  /** An admin with owner rights. Staff are admins who are not owners: no cost prices, no removing phones, no team changes. */
+  isOwner: false,
+  /** Signed in with a password, but this account uses an authenticator app and the code has not been entered yet. */
+  mfaPending: false,
   /** My own profile, and (for admins) every customer's, by user id. */
   profiles: {} as Record<string, Profile>,
   profilesReady: false,

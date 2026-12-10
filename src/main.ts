@@ -42,7 +42,7 @@ mountIcons();
 document.getElementById('visitLink')!.onclick = () => openVisit();
 document.querySelectorAll<HTMLElement>('[data-i]').forEach((b) => { b.onclick = () => openInfo(b.dataset.i!); });
 $('adminBtn').onclick = () => openAdmin();
-$('roleBtn').onclick = () => setDemoRole(!state.isAdmin);
+$('roleBtn').onclick = () => setDemoRole(state.isAdmin ? 'customer' : 'owner');
 $('favBtn').onclick = openFavs;
 $('msgBtn').onclick = () => requireUser(() => openInbox());
 $('fBtn').onclick = openFilters;

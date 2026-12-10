@@ -60,7 +60,7 @@ export function updateAdmin() {
   $('sellBtn').style.display = state.isAdmin ? '' : 'none';
   const demo = $('roleBtn');
   demo.style.display = state.mode === 'local' ? '' : 'none';
-  demo.querySelector('.lbl')!.textContent = state.isAdmin ? 'Demo: admin' : 'Demo: customer';
+  demo.querySelector('.lbl')!.textContent = state.isOwner ? 'Demo: owner' : state.isAdmin ? 'Demo: staff' : 'Demo: customer';
 }
 
 export const updateFavBadge = () => { const n = state.favs.length; $('favN').textContent = String(n); $('favN').classList.toggle('z', !n); $('favBtn').classList.toggle('has', n > 0); };

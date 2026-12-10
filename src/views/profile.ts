@@ -7,6 +7,7 @@ import { backend } from '../backend';
 import { closeModal, confirmBtn, show } from '../modal';
 import { avatar } from '../chrome';
 import { signOut } from '../session';
+import { mfaSection, openSecondStep } from './mfa';
 
 /** Your account: who the store sees when you message them, sign out, and erase your data. */
 export function openAccount() {
@@ -27,6 +28,8 @@ export function openAccount() {
       state.isAdmin ? null : el('button', { class: 'btn ghost', onclick: () => { void openMyPasses(); } }, 'My warranty passes'),
       el('button', { class: 'btn ghost', onclick: () => openProfileForm(false) }, 'Edit details'),
       el('button', { class: 'btn', onclick: closeModal }, 'Close')),
+    state.mfaPending ? el('div', { class: 'note', style: 'margin-top:14px' }, 'This account uses two-step sign-in and still needs its code. ', el('button', { class: 'btn sm', onclick: openSecondStep }, 'Enter the code')) : null,
+    live ? mfaSection(openAccount) : null,
     el('div', { style: 'margin-top:22px;padding-top:14px;border-top:1px solid var(--line)' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Privacy'),
       el('p', { class: 'sub' }, 'Deletes your profile, your conversations with the store, your saved phones and searches, and your warranty passes (save or print them first if you need them). This can’t be undone.'),
       confirmBtn('Delete my profile & data', 'danger', async () => { await backend.deleteMine(); closeModal(); toast('Your data was deleted.'); })),

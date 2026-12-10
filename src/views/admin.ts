@@ -14,6 +14,7 @@ import { REPORT_HEADER, bucketSales, reportRows, topModels, totalsOf, type Perio
 import { isFullCode, normalizeCode, slipMatches } from '../passcode';
 import { openPass, passDate } from './pass';
 import { icon } from '../icons';
+import { setDemoRole } from '../backend/local';
 
 type Tab = 'stock' | 'passes' | 'sales' | 'removed' | 'team' | 'activity';
 let tab: Tab = 'stock';
@@ -30,6 +31,7 @@ let passQ = '';
 
 export function openAdmin(silent?: boolean) {
   if (!state.isAdmin) { closeModal(); return; }
+  if (!state.isOwner && (tab === 'removed' || tab === 'team')) tab = 'stock'; // owners only
   if (!silent) { tab = 'stock'; privAll = null; salesSlips = null; selected.clear(); } // opening it from the header always starts fresh on the stock list
   const ae = document.activeElement as HTMLInputElement | null;
   const refocus = silent && (ae?.id === 'stockQ' || ae?.id === 'passQ') ? [ae.selectionStart ?? ae.value.length, ae.selectionEnd ?? ae.value.length] : null;
@@ -38,7 +40,7 @@ export function openAdmin(silent?: boolean) {
   show([
     el('h2', {}, 'Manage store'),
     el('p', { class: 'sub' }, 'Everyone on the team manages the same stock. Customers only ever see “Tech Terminal”.'),
-    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('sales', 'Sales'), tabBtn('removed', 'Removed' + (state.removed.length ? ' (' + state.removed.length + ')' : '')), tabBtn('team', 'Team'), tabBtn('activity', 'Activity')),
+    el('div', { class: 'tabs' }, tabBtn('stock', 'Stock'), tabBtn('passes', 'Passes'), tabBtn('sales', 'Sales'), state.isOwner ? tabBtn('removed', 'Removed' + (state.removed.length ? ' (' + state.removed.length + ')' : '')) : null, state.isOwner ? tabBtn('team', 'Team') : null, tabBtn('activity', 'Activity')),
     tab === 'stock' ? stockTab() : tab === 'passes' ? passesTab() : tab === 'sales' ? salesTab() : tab === 'removed' ? removedTab() : tab === 'team' ? teamTab() : activityTab(),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: closeModal }, 'Close')),
   ], { fit: true, live: () => openAdmin(true), silent });
@@ -63,12 +65,13 @@ function statsStrip(): HTMLElement {
     const recent = (salesSlips ?? []).filter((s) => s.soldAt > Date.now() - 30 * 86400000);
     const tile = (label: string, value: string, sub?: string) => el('div', { class: 'stat' }, el('small', {}, label), el('b', {}, value), sub ? el('small', { class: 'sub2' }, sub) : null);
     box.textContent = '';
-    box.append(
+    const tiles: (HTMLElement | null)[] = [
       tile('For sale', String(sale.length), peso(sale.reduce((s, l) => s + l.price, 0)) + ' on the board'),
       tile('On hold', String(held.length), held.length ? peso(held.reduce((s, l) => s + l.price, 0)) : 'none'),
       tile('Sold', String(sold.length), 'still listed here'),
-      tile('Potential margin', privAll ? peso(margin) : '…', privAll ? `${withCost.length} phone${withCost.length === 1 ? '' : 's'} with a cost` : undefined),
-      tile('Sales, 30 days', salesSlips ? String(recent.length) : '…', salesSlips ? peso(recent.reduce((s, x) => s + (x.price ?? 0), 0)) + ' (with passes)' : undefined));
+      state.isOwner ? tile('Potential margin', privAll ? peso(margin) : '…', privAll ? `${withCost.length} phone${withCost.length === 1 ? '' : 's'} with a cost` : undefined) : null,
+      tile('Sales, 30 days', salesSlips ? String(recent.length) : '…', salesSlips ? peso(recent.reduce((s, x) => s + (x.price ?? 0), 0)) + ' (with passes)' : undefined)];
+    box.append(...tiles.filter((x): x is HTMLElement => !!x));
   };
   paint();
   if (!privAll) void backend.privateAll().then((p) => { privAll = p; paint(); }).catch(() => { privAll = {}; paint(); });
@@ -118,13 +121,14 @@ function stockTab() {
     const n = selected.size;
     bar.style.display = n ? '' : 'none';
     bar.textContent = '';
-    if (n) bar.append(el('b', {}, `${n} selected`),
+    const items: (HTMLElement | null)[] = [el('b', {}, `${n} selected`),
       bulk('Put on hold', (l) => backend.save({ ...l, status: 'reserved', holdUntil: holdUntil(getHoldHours()) }), 'put on hold'),
       el('button', { class: 'btn sec sm', onclick: () => openLabels([...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x)) }, 'Print labels'),
       bulk('Release hold', (l) => backend.save({ ...l, status: 'active' }), 'back on sale'),
       bulk('Mark sold (no pass)', (l) => backend.save({ ...l, status: 'sold', soldAt: Date.now() }), 'marked sold'),
-      confirmBtn('Remove', 'danger', async () => { const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x); for (const l of ls) await backend.remove(l); selected.clear(); toast(`${ls.length} removed.`, { label: 'Undo', run: async () => { for (const l of ls) await backend.restore(l); } }); openAdmin(true); }),
-      el('button', { class: 'linkbtn', onclick: () => { selected.clear(); openAdmin(true); } }, 'Clear'));
+      !state.isOwner ? null : confirmBtn('Remove', 'danger', async () => { const ls = [...selected].map((id) => state.listings.find((x) => x.id === id)).filter((x): x is Listing => !!x); for (const l of ls) await backend.remove(l); selected.clear(); toast(`${ls.length} removed.`, { label: 'Undo', run: async () => { for (const l of ls) await backend.restore(l); } }); openAdmin(true); }),
+      el('button', { class: 'linkbtn', onclick: () => { selected.clear(); openAdmin(true); } }, 'Clear')];
+    if (n) bar.append(...items.filter((x): x is HTMLElement => !!x));
     const vis = rowsVisible();
     allBox.checked = vis.length > 0 && vis.every((r) => selected.has(r.dataset.id!));
   }
@@ -152,13 +156,13 @@ function stockTab() {
   queueMicrotask(applyQ);
   return el('div', { class: 'fitbox' },
     statsStrip(),
-    el('div', { class: 'stoolbar' }, el('label', { class: 'selall', title: 'Select all shown' }, allBox), el('div', { class: 'sq' }, q), el('div', {}, sel), el('div', {}, sortSel), exportBtn,
+    el('div', { class: 'stoolbar' }, el('label', { class: 'selall', title: 'Select all shown' }, allBox), el('div', { class: 'sq' }, q), el('div', {}, sel), el('div', {}, sortSel), state.isOwner ? exportBtn : null,
       el('button', { class: 'btn sm', style: 'white-space:nowrap', onclick: () => openSell() }, icon('plus', 16), 'Add a phone')),
     bar,
     el('div', { class: 'scrollbody' },
     none,
     shown.length ? el('div', { class: 'pgrid' }, shown.map(row)) : el('div', { class: 'empty-s' }, all.length ? 'Nothing here.' : 'No phones yet. Tap “Add a phone” to put the first one on the board.'),
-    samples.length ? el('div', { class: 'note', style: 'margin-top:14px' }, `${samples.length} sample phone${samples.length > 1 ? 's are' : ' is'} still in the stock (placeholders, not real phones). `,
+    samples.length && state.isOwner ? el('div', { class: 'note', style: 'margin-top:14px' }, `${samples.length} sample phone${samples.length > 1 ? 's are' : ' is'} still in the stock (placeholders, not real phones). `,
       confirmBtn('Remove all samples', 'ghost', async () => { for (const l of samples) await backend.remove(l); toast('Sample phones removed.', { label: 'Undo', run: async () => { for (const l of samples) await backend.restore(l); } }); openAdmin(true); })) : null));
 }
 
@@ -201,21 +205,21 @@ function salesTab() {
   buckets.forEach((b, i) => {
     const x = pad + i * bw + 4, w = bw - 8, h = (b.revenue / top) * (H - 10);
     rect(x, H - h, w, h, '#003152');
-    if (b.margin > 0) rect(x, H - Math.min(h, (b.margin / top) * (H - 10)), w, Math.min(h, (b.margin / top) * (H - 10)), '#FF9505');
+    if (state.isOwner && b.margin > 0) rect(x, H - Math.min(h, (b.margin / top) * (H - 10)), w, Math.min(h, (b.margin / top) * (H - 10)), '#FF9505');
     if (i % (buckets.length > 8 ? 2 : 1) === 0) { const tx = document.createElementNS(ns, 'text'); tx.setAttribute('x', String(x + w / 2)); tx.setAttribute('y', String(H + 15)); tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('font-size', '11'); tx.setAttribute('fill', '#336699'); tx.textContent = b.label; svg.append(tx); }
   });
   rect(pad, H, W - pad, 1, '#336699');
-  const rows = buckets.slice().reverse().map((b) => el('tr', {}, el('td', {}, b.label), el('td', { class: 'num' }, String(b.count)), el('td', { class: 'num' }, peso(b.revenue)), el('td', { class: 'num' }, b.costed ? peso(b.margin) : '–')));
+  const rows = buckets.slice().reverse().map((b) => el('tr', {}, el('td', {}, b.label), el('td', { class: 'num' }, String(b.count)), el('td', { class: 'num' }, peso(b.revenue)), state.isOwner ? el('td', { class: 'num' }, b.costed ? peso(b.margin) : '–') : null));
   const best = topModels(sold, buckets[0].start);
   return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
     el('div', { class: 'sec-h' }, 'Sales report'),
     el('div', { class: 'acts', style: 'justify-content:space-between;margin:0 0 8px' }, sel,
-      el('button', { class: 'btn ghost sm', onclick: () => downloadText(`tech-terminal-sales-${salesPeriod}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([REPORT_HEADER, ...reportRows(buckets)])) }, 'Export CSV')),
-    el('div', { class: 'stats' }, tile('Sales', String(t.count), 'in this time'), tile('Revenue', peso(t.revenue)), tile('Margin', t.costed ? peso(t.margin) : '–', t.costed ? `${t.costed} of ${t.count} sales have a cost price` : 'add cost prices to see it')),
-    t.count ? el('div', {}, svg, el('div', { class: 'hint' }, 'Navy: revenue. Orange: margin.')) : el('div', { class: 'empty-s' }, 'No sales yet in this time. Selling a phone with the Sold button adds it here.'),
+      !state.isOwner ? null : el('button', { class: 'btn ghost sm', onclick: () => downloadText(`tech-terminal-sales-${salesPeriod}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([REPORT_HEADER, ...reportRows(buckets)])) }, 'Export CSV')),
+    el('div', { class: 'stats' }, tile('Sales', String(t.count), 'in this time'), tile('Revenue', peso(t.revenue)), state.isOwner ? tile('Margin', t.costed ? peso(t.margin) : '–', t.costed ? `${t.costed} of ${t.count} sales have a cost price` : 'add cost prices to see it') : null),
+    t.count ? el('div', {}, svg, el('div', { class: 'hint' }, state.isOwner ? 'Navy: revenue. Orange: margin.' : 'Bars show revenue.')) : el('div', { class: 'empty-s' }, 'No sales yet in this time. Selling a phone with the Sold button adds it here.'),
     best.length ? el('div', { class: 'hint', style: 'margin:8px 0' }, 'Best sellers: ' + best.map((x) => `${x.name} (${x.count})`).join(', ')) : null,
-    el('table', { class: 'rtable' }, el('thead', {}, el('tr', {}, ['Starts', 'Sales', 'Revenue', 'Margin'].map((h, i) => el('th', { class: i ? 'num' : '', scope: 'col' }, h)))), el('tbody', {}, rows)),
-    el('div', { class: 'hint', style: 'margin-top:8px' }, 'Only sales with a warranty pass are counted. Margin uses the cost price you saved on each phone.')));
+    el('table', { class: 'rtable' }, el('thead', {}, el('tr', {}, ['Starts', 'Sales', 'Revenue', ...(state.isOwner ? ['Margin'] : [])].map((h, i) => el('th', { class: i ? 'num' : '', scope: 'col' }, h)))), el('tbody', {}, rows)),
+    el('div', { class: 'hint', style: 'margin-top:8px' }, 'Only sales with a warranty pass are counted.' + (state.isOwner ? ' Margin uses the cost price you saved on each phone.' : ''))));
 }
 
 function passesTab() {
@@ -301,23 +305,33 @@ async function loadTeam() {
 function teamTab() {
   if (!team) { void loadTeam(); return el('div', { class: 'empty-s' }, 'Loading the team…'); }
   const email = el('input', { type: 'email', placeholder: 'teammate@example.com', 'aria-label': 'Email', autocomplete: 'off' });
+  const role = el('select', { 'aria-label': 'Role', style: 'width:auto' }, el('option', { value: 'staff' }, 'Staff'), el('option', { value: 'owner' }, 'Owner')) as HTMLSelectElement;
   const err = el('div', { class: 'err' });
+  const change = async (m: TeamMember, owner: boolean) => {
+    try { await backend.setAdmin(m.email, true, owner); team = await backend.team(); toast(owner ? 'Now an owner.' : 'Now staff.'); openAdmin(true); } catch (e) { toast((e as Error).message); }
+  };
   const add = el('button', {
     class: 'btn sm', style: 'white-space:nowrap;flex:none',
     onclick: async () => {
       if (!email.value.trim()) { err.textContent = 'Enter their email.'; return; }
       add.disabled = true;
-      try { await backend.setAdmin(email.value, true); team = await backend.team(); toast('Added to the team.'); openAdmin(true); }
+      try { await backend.setAdmin(email.value, true, role.value === 'owner'); team = await backend.team(); toast('Added to the team.'); openAdmin(true); }
       catch (e) { err.textContent = (e as Error).message; add.disabled = false; }
     },
-  }, 'Add admin');
+  }, 'Add to the team');
   return el('div', { class: 'fitbox' }, el('div', { class: 'scrollbody' },
     el('div', { class: 'sec-h' }, 'Who can manage the store'),
-    el('div', { class: 'pgrid' }, team.map((m) => el('div', { class: 'prow', style: 'cursor:default' },
-      el('div', { class: 'm' }, el('b', {}, m.name || m.email), el('small', {}, m.name ? m.email : 'No profile yet')),
-      m.email.startsWith('you') || m.id === state.myId ? el('small', { style: 'color:var(--mut)' }, 'You')
-        : el('div', { class: 'a' }, confirmBtn('Remove', 'ghost', async () => { try { await backend.setAdmin(m.email, false); team = await backend.team(); toast('Removed from the team.'); openAdmin(true); } catch (e) { toast((e as Error).message); } }))))),
+    el('div', { class: 'pgrid' }, team.map((m) => {
+      const me = m.email.startsWith('you') || m.id === state.myId;
+      return el('div', { class: 'prow', style: 'cursor:default' },
+        el('div', { class: 'm' }, el('b', {}, m.name || m.email), el('small', {}, (m.name ? m.email + ' · ' : 'No profile yet · ') + (m.role === 'owner' ? 'Owner' : 'Staff'))),
+        me ? el('small', { style: 'color:var(--mut)' }, 'You')
+          : el('div', { class: 'a' },
+            el('button', { class: 'btn sec sm', onclick: () => { void change(m, m.role !== 'owner'); } }, m.role === 'owner' ? 'Make staff' : 'Make owner'),
+            confirmBtn('Remove', 'ghost', async () => { try { await backend.setAdmin(m.email, false); team = await backend.team(); toast('Removed from the team.'); openAdmin(true); } catch (e) { toast((e as Error).message); } })));
+    })),
     el('div', { class: 'sec-h' }, 'Add a teammate'),
-    el('p', { class: 'sub' }, 'They need to have signed in to the store once. Admins can manage all stock, answer customers and add or remove other admins.'),
-    el('div', { style: 'display:flex;gap:8px' }, email, add), err));
+    el('p', { class: 'sub' }, 'They need to have signed in to the store once. Staff can manage stock, answer customers and sell phones. They cannot remove phones, see cost prices or margin, export the stock, or change the team. Owners can do everything.'),
+    el('div', { style: 'display:flex;gap:8px' }, email, role, add), err,
+    state.mode === 'local' ? el('div', { class: 'note', style: 'margin-top:14px' }, 'Demo: see what a staff member sees. ', el('button', { class: 'btn ghost sm', onclick: () => { setDemoRole('staff'); } }, 'Try the staff view')) : null));
 }

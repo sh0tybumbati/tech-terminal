@@ -3,7 +3,7 @@
 --
 --   supabase db query --remote --yes -f tests/rls.sql        # shows "RLS RESULTS ..." as the error text
 --
--- Fake users: a, a2 = admins (staff); b, c = customers; d = signed in but no profile; anon = visitor.
+-- Fake users: a, a2 = admins (owners), st = staff (admin without owner rights); b, c = customers; d = signed in but no profile; anon = visitor.
 
 create or replace function pg_temp.rec(t text, ok boolean, detail text default '') returns void
 language plpgsql as $f$
@@ -20,7 +20,7 @@ begin
     perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
     execute 'set local role anon';
   else
-    perform set_config('request.jwt.claims', json_build_object('sub', uid::text, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', uid::text, 'role', 'authenticated', 'aal', coalesce(nullif(current_setting('t.aal', true), ''), 'aal1'))::text, true);
     perform set_config('request.jwt.claim.sub', uid::text, true);
     execute 'set local role authenticated';
   end if;
@@ -49,16 +49,16 @@ end $f$;
 do $t$
 declare
   a uuid := gen_random_uuid(); a2 uuid := gen_random_uuid(); b uuid := gen_random_uuid();
-  c uuid := gen_random_uuid(); d uuid := gen_random_uuid();
+  c uuid := gen_random_uuid(); d uuid := gen_random_uuid(); st uuid := gen_random_uuid(); lst7 uuid := gen_random_uuid();
   lst uuid := gen_random_uuid(); lst2 uuid := gen_random_uuid(); lst3 uuid := gen_random_uuid(); lst4 uuid := gen_random_uuid(); lst5 uuid := gen_random_uuid(); lst6 uuid := gen_random_uuid(); thr uuid; thr2 uuid; msg bigint;
   n int; s text;
 begin
   insert into auth.users (id, aud, role, email) values
     (a,'authenticated','authenticated','a@rls.test'), (a2,'authenticated','authenticated','a2@rls.test'),
     (b,'authenticated','authenticated','b@rls.test'), (c,'authenticated','authenticated','c@rls.test'),
-    (d,'authenticated','authenticated','d@rls.test');
-  insert into public.profiles (id, name) values (a,'Staff A'), (a2,'Staff B'), (b,'Bobby'), (c,'Carla');
-  insert into public.admins values (a), (a2);
+    (d,'authenticated','authenticated','d@rls.test'), (st,'authenticated','authenticated','s@rls.test');
+  insert into public.profiles (id, name) values (a,'Staff A'), (a2,'Staff B'), (b,'Bobby'), (c,'Carla'), (st,'Sam Staff');
+  insert into public.admins (user_id, role) values (a, 'owner'), (a2, 'owner'), (st, 'staff');
   insert into public.profile_contacts values (b, 'Viber 0917 000 0000');
 
   -- ============ 1. stock: only admins write, everyone reads ============
@@ -240,12 +240,12 @@ begin
   perform pg_temp.rec('cannot delete someone else''s profile', n = 0 or n = -1, 'rows ' || n);
 
   -- ============ 6b. per-phone extras ============
-  n := pg_temp.w(a, format($q$insert into public.listing_private (listing_id, imei, cost, note) values (%L, '356938035643809', 25000, 'bought from a walk-in')$q$, lst));
+  n := pg_temp.w(a, format($q$insert into public.listing_private (listing_id, imei, note) values (%L, '356938035643809', 'bought from a walk-in')$q$, lst));
   perform pg_temp.rec('admin can store a private IMEI / cost / note', n = 1, coalesce(current_setting('t.err', true), ''));
   perform pg_temp.rec('the other admin reads it', pg_temp.c(a2, format('select count(*) from public.listing_private where listing_id = %L', lst)) = 1);
   perform pg_temp.rec('a customer cannot read private details', pg_temp.c(c, format('select count(*) from public.listing_private where listing_id = %L', lst)) = 0);
   perform pg_temp.rec('a visitor cannot read private details', coalesce(pg_temp.c(null, format('select count(*) from public.listing_private where listing_id = %L', lst)), -1) <= 0);
-  n := pg_temp.w(c, format($q$update public.listing_private set cost = 1 where listing_id = %L$q$, lst));
+  n := pg_temp.w(c, format($q$update public.listing_private set imei = 'z' where listing_id = %L$q$, lst));
   perform pg_temp.rec('a customer cannot change private details', n = 0 or n = -1, 'rows ' || n);
   n := pg_temp.w(c, format($q$insert into public.listing_private (listing_id, imei) values (%L, 'x')$q$, lst2));
   perform pg_temp.rec('a customer cannot add private details', n = -1, 'rows ' || n);
@@ -358,6 +358,56 @@ begin
   perform pg_temp.rec('a customer cannot write the team settings', pg_temp.w(c, $q$update public.team_settings set value = '[]'$q$) in (-1, 0) and pg_temp.w(c, $q$insert into public.team_settings (key, value) values ('quick_replies', '[]')$q$) = -1);
   perform pg_temp.rec('a visitor cannot read the team settings', coalesce(pg_temp.c(null, 'select count(*) from public.team_settings'), -1) <= 0);
   perform pg_temp.rec('only known setting keys are allowed', pg_temp.w(a, $q$insert into public.team_settings (key, value) values ('anything', '{}')$q$) = -1);
+
+  -- ============ 6f. roles: owner and staff ============
+  n := pg_temp.w(st, format($q$insert into public.listings (id, brand, model, storage, price, condition) values (%L,'Apple','iPhone Staffed','128GB',20000,'B')$q$, lst7));
+  perform pg_temp.rec('staff can add a phone', n = 1, coalesce(current_setting('t.err', true), ''));
+  perform pg_temp.rec('staff can edit a phone', pg_temp.w(st, format($q$update public.listings set price = 21000 where id = %L$q$, lst7)) = 1);
+  perform pg_temp.rec('staff can sell: change a phone to sold', pg_temp.w(st, format($q$update public.listings set status = 'reserved' where id = %L$q$, lst7)) = 1);
+  perform pg_temp.rec('staff cannot remove a phone', pg_temp.w(st, format($q$update public.listings set removed_at = now() where id = %L$q$, lst7)) = -1, coalesce(current_setting('t.err', true), ''));
+  perform pg_temp.rec('staff cannot delete a phone', pg_temp.w(st, format($q$delete from public.listings where id = %L$q$, lst7)) in (-1, 0));
+  perform pg_temp.rec('an owner can remove it', pg_temp.w(a, format($q$update public.listings set removed_at = now() where id = %L$q$, lst7)) = 1);
+  perform pg_temp.rec('staff can see it in the removed list but cannot restore it', pg_temp.c(st, format('select count(*) from public.listings where id = %L', lst7)) = 1
+    and pg_temp.w(st, format($q$update public.listings set removed_at = null where id = %L$q$, lst7)) = -1);
+  perform pg_temp.rec('staff cannot delete for good', pg_temp.c(st, 'select count(*) from (select public.purge_removed()) x') = -1);
+  perform pg_temp.rec('an owner can restore it', pg_temp.w(a, format($q$update public.listings set removed_at = null where id = %L$q$, lst7)) = 1);
+  perform pg_temp.rec('an owner can save a cost price', pg_temp.w(a, format($q$insert into public.listing_costs (listing_id, cost) values (%L, 15000)$q$, lst7)) = 1);
+  perform pg_temp.rec('staff cannot read cost prices', pg_temp.c(st, 'select count(*) from public.listing_costs') = 0);
+  perform pg_temp.rec('staff cannot write cost prices', pg_temp.w(st, format($q$insert into public.listing_costs (listing_id, cost) values (%L, 1)$q$, lst)) = -1
+    and pg_temp.w(st, $q$update public.listing_costs set cost = 1$q$) in (-1, 0));
+  perform pg_temp.rec('a customer cannot read cost prices', coalesce(pg_temp.c(c, 'select count(*) from public.listing_costs'), 0) = 0 and coalesce(pg_temp.c(null, 'select count(*) from public.listing_costs'), -1) <= 0);
+  perform pg_temp.rec('another owner reads them', pg_temp.c(a2, 'select count(*) from public.listing_costs') = 1);
+  perform pg_temp.rec('staff can still read the IMEI and note', pg_temp.c(st, format('select count(*) from public.listing_private where listing_id = %L', lst)) = 1);
+  perform pg_temp.rec('staff can read the team', pg_temp.c(st, 'select count(*) from public.admin_team()') >= 3);
+  perform pg_temp.rec('the team list shows roles', exists (select 1 from public.admins where user_id = st and role = 'staff'));
+  perform pg_temp.rec('staff cannot add a teammate', pg_temp.w(st, $q$select public.admin_set('d@rls.test', true)$q$) = -1);
+  perform pg_temp.rec('staff cannot promote themselves', pg_temp.w(st, $q$select public.admin_set('s@rls.test', true, true)$q$) = -1);
+  perform pg_temp.rec('staff cannot remove an owner', pg_temp.w(st, $q$select public.admin_set('a2@rls.test', false)$q$) = -1);
+  n := pg_temp.w(a, $q$select public.admin_set('d@rls.test', true)$q$);
+  perform pg_temp.rec('an owner can add a staff member (the default role)', n = 1 and exists (select 1 from public.admins where user_id = d and role = 'staff'));
+  n := pg_temp.w(a, $q$select public.admin_set('d@rls.test', true, true)$q$);
+  perform pg_temp.rec('an owner can promote them to owner', n = 1 and exists (select 1 from public.admins where user_id = d and role = 'owner'));
+  n := pg_temp.w(a, $q$select public.admin_set('d@rls.test', true, false)$q$);
+  perform pg_temp.rec('an owner can make another owner staff', n = 1 and exists (select 1 from public.admins where user_id = d and role = 'staff'));
+  perform pg_temp.rec('an owner cannot make themselves staff', pg_temp.w(a, $q$select public.admin_set('a@rls.test', true, false)$q$) = -1);
+  perform pg_temp.rec('role changes are logged', exists (select 1 from public.admin_log where action in ('made an owner', 'made a staff member')));
+  perform pg_temp.w(a, $q$select public.admin_set('d@rls.test', false)$q$);
+
+  -- ============ 6g. two-step sign-in ============
+  insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at) values (gen_random_uuid(), a2, 'rls test', 'totp', 'unverified', now(), now());
+  perform pg_temp.rec('an unfinished set-up does not lock an admin out', pg_temp.c(a2, 'select count(*) from public.admins') >= 2);
+  update auth.mfa_factors set status = 'verified' where user_id = a2;
+  perform pg_temp.rec('with an authenticator set up, a password-only session has no admin rights', pg_temp.c(a2, 'select count(*) from public.admins') = 0);
+  perform pg_temp.rec('...and cannot write the stock', pg_temp.w(a2, $q$update public.listings set price = price + 1$q$) in (-1, 0));
+  perform pg_temp.rec('...and cannot read the private details', pg_temp.c(a2, 'select count(*) from public.listing_private') = 0);
+  perform set_config('t.aal', 'aal2', true);
+  n := pg_temp.w(a2, format($q$update public.listings set price = 21500 where id = %L$q$, lst7));
+  perform pg_temp.rec('after the second step the same admin has full rights', pg_temp.c(a2, 'select count(*) from public.admins') >= 2 and n = 1);
+  perform pg_temp.rec('an admin without an authenticator is not affected by that session level', pg_temp.c(a, 'select count(*) from public.admins') >= 2);
+  perform set_config('t.aal', '', true);
+  perform pg_temp.rec('another admin is unaffected by their colleague turning it on', pg_temp.c(a, 'select count(*) from public.admins') >= 2);
+  delete from auth.mfa_factors where user_id = a2;
+  perform pg_temp.rec('turning it off gives the rights back', pg_temp.c(a2, 'select count(*) from public.admins') >= 2);
 
   -- ============ 7. old peer-to-peer tables are gone ============
   perform pg_temp.rec('no reports, reviews, blocks, suspensions or audit tables remain',

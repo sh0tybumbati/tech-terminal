@@ -119,7 +119,7 @@ function adminTools(id: string) {
       l.status === 'reserved' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, status: 'active', holdUntil: undefined }); toast('Hold released'); closeModal(); } }, 'Release hold') : null,
       l.status === 'reserved' ? el('span', { class: 'hint', style: 'align-self:center' }, l.holdUntil ? holdLeft(l.holdUntil) : 'held until released') : null,
       l.status !== 'sold' ? el('button', { class: 'btn sec sm', onclick: async () => { await backend.save({ ...l, createdAt: Date.now() }); toast('Moved to the top of the board'); closeModal(); } }, 'Move to top') : null,
-      confirmBtn('Remove', 'danger', async () => { await backend.remove(l); closeModal(); toast('Phone removed.', { label: 'Undo', run: () => backend.restore(l) }); })));
+      state.isOwner ? confirmBtn('Remove', 'danger', async () => { await backend.remove(l); closeModal(); toast('Phone removed.', { label: 'Undo', run: () => backend.restore(l) }); }) : null));
 }
 
 function buyerTips() {

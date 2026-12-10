@@ -7,8 +7,8 @@ List 1 is finished (everything below the v2 list, ticked). **List v2 is the next
 ### Safety of the business data (do first)
 - [ ] V1 Nightly backup: a scheduled GitHub Action exports listings, slips, profiles and chats to a private artifact (the free Supabase plan has no backups). Needs the secret key added as a GitHub Actions secret (owner).
 - [x] V2 Recently removed: removing a phone hides it for 30 days (Undo in the toast, Restore or Delete in Manage store → Removed); chats, hearts and IMEI/cost stay attached. Conversations are not covered (only phones)
-- [ ] V3 Admin two-factor sign-in (Supabase TOTP) and RLS that requires it for admin writes; plus Dependabot for dependency updates.
-- [ ] V4 Roles: owner vs staff. Staff cannot remove phones, change the team, see cost price/margin or export the CSV.
+- [x] V3 Admin two-factor sign-in (Supabase TOTP) and RLS that requires it for admin writes; plus Dependabot for dependency updates. (done: authenticator app in the account dialog; once on, a password-only session has customer rights; Dependabot weekly)
+- [x] V4 Roles: owner vs staff. Staff cannot remove phones, change the team, see cost price/margin or export the CSV. (done: admins.role, cost prices in listing_costs, owner-only remove/restore/team)
 
 ### Shop-floor tools for admins
 - [x] V5 IMEI checks: Luhn check digit and duplicate warning while typing (camera scanning of the box barcode not done)

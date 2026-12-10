@@ -1,6 +1,6 @@
 // Live data layer on Supabase: the store's stock is public; customers' private data and the admins' writes need sign-in.
 import type { Session } from '@supabase/supabase-js';
-import type { Backend, Listing, Profile, ShopInfo, TeamMember } from '../types';
+import type { Backend, Listing, PrivateInfo, Profile, ShopInfo, TeamMember } from '../types';
 import { cleanShop, emptyShop } from '../shop';
 import { state, hooks, unreadTotal, viewer } from '../state';
 import { sb } from '../supabase';
@@ -8,6 +8,7 @@ import { isModalOpen, refreshModal } from '../modal';
 import { toast } from '../util';
 import { notifyNewMessage } from '../notify';
 import { openNewPassword } from '../views/auth';
+import { openSecondStep } from '../views/mfa';
 import { takePending } from '../session';
 import {
   PHOTO_BUCKET, buildThreads, friendlyError, groupMessages, listingToRow, pathFromPublicUrl, rowToListing, rowToMessage, rowToProfile, rowToSearch, rowToSlip, threadToRow, SLIP_COLUMNS,
@@ -96,25 +97,48 @@ async function loadPrivate() {
   const [f, s, a] = await Promise.all([
     db().from('favorites').select('listing_id'),
     db().from('saved_searches').select('id,name,query,created_at').order('created_at'),
-    db().from('admins').select('user_id'), // RLS: admins see the team, everyone else gets nothing
+    db().from('admins').select('user_id,role'), // RLS: admins see the team, everyone else gets nothing
   ]);
   state.favs = (must(f) as { listing_id: string }[]).map((x) => x.listing_id);
   serverFavs = new Set(state.favs);
   state.searches = (must(s) as SearchRow[]).map(rowToSearch);
   serverSearchIds = new Set(state.searches.map((x) => x.id));
-  state.admins = new Set((must(a) as { user_id: string }[]).map((x) => x.user_id));
+  const adminRows = must(a) as { user_id: string; role: string }[];
+  state.admins = new Set(adminRows.map((x) => x.user_id));
   state.isAdmin = state.admins.has(id);
+  state.isOwner = adminRows.some((x) => x.user_id === id && x.role === 'owner');
   await loadProfiles();
   await loadChat();
 }
 
 function clearPrivate() {
   serverFavs = new Set(); serverSearchIds = new Set();
-  state.favs = []; state.searches = []; state.isAdmin = false; state.admins = new Set(); state.profiles = {};
+  state.favs = []; state.searches = []; state.isAdmin = false; state.isOwner = false; state.admins = new Set(); state.profiles = {};
   state.threads = []; state.messages = {}; state.viewingThread = null; chatLoaded = false;
 }
 
 const refreshAll = () => { hooks.renderAll(); hooks.updateMe(); hooks.updateFavBadge(); hooks.updateAdmin(); hooks.updateMsgBadge(); refreshModal(); };
+
+/** After the second step (or turning it off) the session has a new level: load everything an admin may now see. */
+async function reloadAfterStep() {
+  state.mfaPending = false;
+  await loadListings();
+  if (state.user) await loadPrivate();
+  refreshAll();
+}
+
+/** True when this account has an authenticator and this session has not used it yet. */
+async function stepNeeded(): Promise<boolean> {
+  const a = await db().auth.mfa.getAuthenticatorAssuranceLevel();
+  return !a.error && a.data.nextLevel === 'aal2' && a.data.currentLevel !== 'aal2';
+}
+async function askStepIfNeeded() {
+  if (!state.user) return;
+  try {
+    state.mfaPending = await stepNeeded();
+    if (state.mfaPending) openSecondStep();
+  } catch (e) { console.error(e); }
+}
 
 // ---------- session ----------
 async function applySession(session: Session | null) {
@@ -126,6 +150,7 @@ async function applySession(session: Session | null) {
   if (next) {
     try { await loadPrivate(); } catch (e) { toast('Signed in, but some of your data could not load.'); console.error(e); }
     refreshAll();
+    void askStepIfNeeded();
     const run = takePending();
     if (run) setTimeout(run, 150);
   } else {
@@ -160,6 +185,7 @@ export async function startSupabase() {
   await loadShop().catch((e) => console.error(e)); // the board works without it
   if (state.user) { try { await loadPrivate(); } catch (e) { console.error(e); } }
   state.profilesReady = true;
+  setTimeout(() => { void askStepIfNeeded(); }, 600);
   state.loaded = true;
   state.mode = 'live';
   subscribe();
@@ -233,17 +259,32 @@ export const supabaseBackend: Backend = {
     await loadListings();
     refreshAll();
   },
+  // IMEI and note are for the whole team; the cost price is in its own table that only owners can read
   async getPrivate(listingId) {
-    const r = must(await db().from('listing_private').select('imei,cost,note').eq('listing_id', listingId).maybeSingle()) as { imei: string | null; cost: number | null; note: string | null } | null;
-    return r ? { imei: r.imei ?? undefined, cost: r.cost ?? undefined, note: r.note ?? undefined } : {};
+    const [r, c] = await Promise.all([
+      db().from('listing_private').select('imei,note').eq('listing_id', listingId).maybeSingle(),
+      state.isOwner ? db().from('listing_costs').select('cost').eq('listing_id', listingId).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    ]);
+    const x = must(r) as { imei: string | null; note: string | null } | null, cost = (must(c) as { cost: number } | null)?.cost;
+    return { imei: x?.imei ?? undefined, note: x?.note ?? undefined, cost };
   },
   async privateAll() {
-    const rows = must(await db().from('listing_private').select('listing_id,imei,cost,note')) as { listing_id: string; imei: string | null; cost: number | null; note: string | null }[];
-    return Object.fromEntries(rows.map((r) => [r.listing_id, { imei: r.imei ?? undefined, cost: r.cost ?? undefined, note: r.note ?? undefined }]));
+    const [r, c] = await Promise.all([
+      db().from('listing_private').select('listing_id,imei,note'),
+      state.isOwner ? db().from('listing_costs').select('listing_id,cost') : Promise.resolve({ data: [], error: null }),
+    ]);
+    const out: Record<string, PrivateInfo> = {};
+    for (const x of must(r) as { listing_id: string; imei: string | null; note: string | null }[]) out[x.listing_id] = { imei: x.imei ?? undefined, note: x.note ?? undefined };
+    for (const x of must(c) as { listing_id: string; cost: number }[]) (out[x.listing_id] ??= {}).cost = x.cost;
+    return out;
   },
   async savePrivate(listingId, p) {
-    if (!p.imei && p.cost == null && !p.note) { must(await db().from('listing_private').delete().eq('listing_id', listingId)); return; }
-    must(await db().from('listing_private').upsert({ listing_id: listingId, imei: p.imei || null, cost: p.cost ?? null, note: p.note || null, updated_at: new Date().toISOString() }));
+    if (!p.imei && !p.note) must(await db().from('listing_private').delete().eq('listing_id', listingId));
+    else must(await db().from('listing_private').upsert({ listing_id: listingId, imei: p.imei || null, note: p.note || null, updated_at: new Date().toISOString() }));
+    if (state.isOwner) { // staff never touch the cost price (they cannot even see it)
+      if (p.cost == null) must(await db().from('listing_costs').delete().eq('listing_id', listingId));
+      else must(await db().from('listing_costs').upsert({ listing_id: listingId, cost: p.cost, updated_at: new Date().toISOString() }));
+    }
   },
   async getPhotos(listingId) {
     return (photoPaths[listingId] ?? []).map(photoUrl);
@@ -331,8 +372,8 @@ export const supabaseBackend: Backend = {
 
   // ----- team -----
   async team(): Promise<TeamMember[]> {
-    const rows = must(await db().rpc('admin_team')) as { user_id: string; email: string; name: string | null }[];
-    return rows.map((r) => ({ id: r.user_id, email: r.email, name: r.name ?? undefined }));
+    const rows = must(await db().rpc('admin_team')) as { user_id: string; email: string; name: string | null; role: string }[];
+    return rows.map((r) => ({ id: r.user_id, email: r.email, name: r.name ?? undefined, role: r.role === 'owner' ? 'owner' as const : 'staff' as const }));
   },
   async slips() {
     const rows = must(await db().from('warranty_slips').select(SLIP_COLUMNS).order('created_at', { ascending: false }).limit(300)) as SlipRow[];
@@ -381,8 +422,41 @@ export const supabaseBackend: Backend = {
     const rows = must(await db().from('admin_log').select('id,at,admin_name,action,subject,detail').order('at', { ascending: false }).limit(150)) as { id: number; at: string; admin_name: string; action: string; subject: string | null; detail: string | null }[];
     return rows.map((r) => ({ id: String(r.id), at: new Date(r.at).getTime(), who: r.admin_name, action: r.action, subject: r.subject ?? undefined, detail: r.detail ?? undefined }));
   },
-  async setAdmin(email, on) {
-    must(await db().rpc('admin_set', { target_email: email.trim(), make_admin: on }));
+  async mfaStatus() {
+    const a = await db().auth.mfa.getAuthenticatorAssuranceLevel();
+    const f = await db().auth.mfa.listFactors();
+    if (a.error || f.error) throw new Error(friendlyError((a.error ?? f.error)!.message));
+    return { supported: true, enabled: f.data.totp.length > 0, stepNeeded: a.data.nextLevel === 'aal2' && a.data.currentLevel !== 'aal2' };
+  },
+  async mfaEnroll() {
+    // an abandoned set-up leaves an unfinished factor behind; clear it so a new one can start
+    const old = await db().auth.mfa.listFactors();
+    for (const x of old.data?.all ?? []) if (x.status === 'unverified') await db().auth.mfa.unenroll({ factorId: x.id });
+    const r = await db().auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator ' + Date.now() });
+    if (r.error) throw new Error(friendlyError(r.error.message));
+    return { factorId: r.data.id, qr: r.data.totp.qr_code, secret: r.data.totp.secret };
+  },
+  async mfaActivate(factorId, code) {
+    const r = await db().auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\s/g, '') });
+    if (r.error) throw new Error(/invalid|expired/i.test(r.error.message) ? 'That code did not work. Check the code in your app and try again.' : friendlyError(r.error.message));
+    await reloadAfterStep();
+  },
+  async mfaVerify(code) {
+    const f = await db().auth.mfa.listFactors();
+    const factor = f.data?.totp[0];
+    if (!factor) throw new Error('No authenticator is set up for this account.');
+    await this.mfaActivate(factor.id, code);
+  },
+  async mfaDisable() {
+    const f = await db().auth.mfa.listFactors();
+    for (const x of f.data?.all ?? []) {
+      const r = await db().auth.mfa.unenroll({ factorId: x.id });
+      if (r.error) throw new Error(friendlyError(r.error.message));
+    }
+    await reloadAfterStep();
+  },
+  async setAdmin(email, on, owner = false) {
+    must(await db().rpc('admin_set', { target_email: email.trim(), make_admin: on, make_owner: owner }));
     const a = must(await db().from('admins').select('user_id')) as { user_id: string }[];
     state.admins = new Set(a.map((x) => x.user_id));
     refreshAll();

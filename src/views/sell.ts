@@ -166,6 +166,6 @@ export function openSell(existing?: Listing, template?: Listing) {
     field('Notes', f.notes),
     field('Warranty (shown to customers)', el('div', {}, f.warranty, el('datalist', { id: 'warranty-opts' }, ['No warranty', '7-day store warranty', '30-day store warranty', '3-month store warranty'].map((v) => el('option', { value: v }))))),
     el('div', { class: 'privbox' }, el('div', { class: 'sec-h', style: 'margin-top:0' }, 'Team only – customers never see this'),
-      el('div', { class: 'grid2' }, field('IMEI / serial', el('div', {}, f.imei, imeiNote)), field('Cost price (PHP)', f.cost)), field('Internal note', f.pnote)),
+      el('div', { class: 'grid2' }, field('IMEI / serial', el('div', {}, f.imei, imeiNote)), state.isOwner ? field('Cost price (PHP)', f.cost) : null), field('Internal note', f.pnote)),
     err, el('div', { class: 'acts' }, el('button', { class: 'btn ghost', onclick: closeModal }, 'Cancel'), submit)]);
 }

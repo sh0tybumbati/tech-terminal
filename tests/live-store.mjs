@@ -34,7 +34,7 @@ for (const u of [A1, A2, C, D]) {
 }
 for (const u of [A1, A2]) {
   await one(svc.from('profiles').insert({ id: u.id, name: u.name, agreed_terms_at: new Date().toISOString() }));
-  await one(svc.from('admins').insert({ user_id: u.id }));
+  await one(svc.from('admins').insert({ user_id: u.id, role: 'owner' }));
 }
 await one(svc.from('profiles').insert({ id: D.id, name: D.name, agreed_terms_at: new Date().toISOString() }));
 
@@ -177,11 +177,12 @@ try {
   await p1.click('.modal .tab:text-is("Team")');
   await p1.waitForSelector('.modal >> text=Admin Two');
   await p1.fill('.modal input[type=email]', D.email);
-  await p1.click('.modal button:text-is("Add admin")');
+  await p1.click('.modal button:text-is("Add to the team")');
   await p1.waitForFunction(() => /Added to the team/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
   assert.equal((await one(svc.from('admins').select('user_id').eq('user_id', D.id))).length, 1, 'teammate added by email');
+  assert.equal((await one(svc.from('admins').select('role').eq('user_id', D.id)))[0].role, 'staff', 'a new teammate starts as staff');
   await p1.fill('.modal input[type=email]', 'nobody-' + tag + '@e2e.tech-terminal.invalid');
-  await p1.click('.modal button:text-is("Add admin")');
+  await p1.click('.modal button:text-is("Add to the team")');
   await p1.waitForSelector('.modal .err >> text=signed in to the store');
   await p1.locator('.modal .prow', { hasText: D.name }).locator('button:text-is("Remove")').click();
   await p1.locator('.modal .prow', { hasText: D.name }).locator('button:text-is("Tap again to confirm")').click();

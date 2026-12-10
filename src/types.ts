@@ -45,7 +45,7 @@ export interface Thread {
   unread: number;
 }
 /** An admin as listed on the Team tab. */
-export interface TeamMember { id: string; email: string; name?: string }
+export interface TeamMember { id: string; email: string; name?: string; role: 'owner' | 'staff' }
 
 export type Sort = 'new' | 'old' | 'year-desc' | 'year-asc' | 'size-desc' | 'size-asc' | 'low' | 'high' | 'model-asc' | 'model-desc';
 export interface Filters {
@@ -68,6 +68,9 @@ export interface Slip {
 export interface Claim { id: string; slipId: string; note: string; by: string; at: number }
 /** The store's public details. `hours` maps a weekday (mon..sun) to [open, close] as "HH:MM"; a missing day is closed. */
 export interface ShopInfo { address: string; mapUrl: string; phone: string; hours: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', [string, string]>>; payments: string[]; note: string }
+/** Two-step sign-in with an authenticator app. `supported` is false in the offline demo. */
+export interface MfaStatus { supported: boolean; enabled: boolean; /** signed in with a password only, and a code is still needed */ stepNeeded: boolean }
+export interface MfaEnrollment { factorId: string; qr: string; secret: string }
 export interface SaleInput { listingId: string; customerId?: string; name?: string; email?: string; days: number; label: string }
 export interface EmailResult { sent: boolean; reason?: string }
 export interface PrivateInfo { imei?: string; cost?: number; note?: string }
@@ -125,5 +128,14 @@ export interface Backend {
   emailSlip(id: string): Promise<EmailResult>;
   /** Who changed what (admins only), newest first. */
   activity(): Promise<ActivityEntry[]>;
-  setAdmin(email: string, on: boolean): Promise<void>;
+  /** Owners only. `owner` makes them an owner; without it they become (or stay) staff. */
+  setAdmin(email: string, on: boolean, owner?: boolean): Promise<void>;
+  mfaStatus(): Promise<MfaStatus>;
+  /** Start turning it on: returns the QR code and key to put in the authenticator app. */
+  mfaEnroll(): Promise<MfaEnrollment>;
+  /** Finish turning it on with the first code from the app. */
+  mfaActivate(factorId: string, code: string): Promise<void>;
+  /** Second step of signing in. Reloads the admin data once it passes. */
+  mfaVerify(code: string): Promise<void>;
+  mfaDisable(): Promise<void>;
 }

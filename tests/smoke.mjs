@@ -297,6 +297,25 @@ try {
   await p.selectOption('.modal select[aria-label="Sort"]', 'new');
   await p.click('.modal .tab:text-is("Team")');
   assert.match(await p.textContent('.modal'), /Who can manage the store/);
+  // what staff see: no cost or margin, no removing, no export, no team or removed tabs
+  assert.equal(await p.locator('.modal select[aria-label="Role"]').count(), 1, 'owners choose a role when adding someone');
+  await p.click('.modal button:text-is("Try the staff view")');
+  await p.waitForSelector('#roleBtn .lbl >> text=Demo: staff');
+  assert.equal(await p.locator('.modal .tab:text-is("Team")').count(), 0, 'staff have no Team tab');
+  assert.equal(await p.locator('.modal .tab:has-text("Removed")').count(), 0, 'staff have no Removed tab');
+  assert.equal(await p.locator('.modal button:text-is("Export CSV")').count(), 0, 'staff cannot export the stock');
+  assert.doesNotMatch(await p.textContent('.modal .stats'), /margin/i, 'staff do not see the margin');
+  await p.locator('.modal .prow').first().click();
+  await p.waitForSelector('.modal button:text-is("Edit")');
+  assert.equal(await p.locator('.modal button:text-is("Remove")').count(), 0, 'staff cannot remove a phone');
+  assert.doesNotMatch(await p.textContent('.modal'), /margin/i, 'a phone page shows staff no margin');
+  await p.click('.modal button:text-is("Edit")');
+  await p.waitForSelector('.modal .privbox');
+  assert.equal(await p.locator('.modal input[placeholder="What the store paid"]').count(), 0, 'staff do not get a cost field');
+  await p.keyboard.press('Escape');
+  await p.click('#roleBtn'); await p.click('#roleBtn'); // staff -> customer -> owner
+  await p.waitForSelector('#roleBtn .lbl >> text=Demo: owner');
+  await p.click('#adminBtn');
   await p.click('.modal .tab:text-is("Activity")');
   await p.waitForSelector('.modal >> text=/added · .*45,678|added · /');
   assert.match(await p.textContent('.modal'), /Recent changes by the team/);
